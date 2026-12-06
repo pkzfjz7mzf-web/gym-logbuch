@@ -32,6 +32,12 @@ with sync_playwright() as p:
     # Für die folgenden Tests: früheren Standardplan A/B als Plan setzen (gleiche Übungen wie bisher)
     pg.evaluate("()=>{ const G=window.__gl; G.planActivate(window.COACH_ENGINE.standardPlan(G.STD_PLANS, G.WARMUP)); G.render(); }"); pg.wait_for_timeout(200)
     ok('Testplan A/B gesetzt: Startseite zeigt Einheit A', pg.is_visible('[data-a="start"][data-t="A"]'))
+    # Zeitbudget (1.7): mit 30 min fallen Ergänzungen weg, Schätzung bleibt im Budget; ohne Budget nichts ausgelassen
+    r = pg.evaluate("""()=>{ const G=window.__gl, st=G.state.settings; st.profile={minutes:30}; G.render();
+      const t=document.querySelector('#main .hero-sub').textContent, m=+(t.match(/ca\\. (\\d+) min/)||[])[1];
+      const skip=[...document.querySelectorAll('#main .plan-row.skip')].length; delete st.profile; G.render();
+      const skip0=[...document.querySelectorAll('#main .plan-row.skip')].length; return {m, skip, skip0}; }""")
+    ok('Zeitbudget 30 min: Ergänzungen ausgelassen, Schätzung höchstens 30 min '+str(r), r['skip']>0 and r['m']<=30 and r['skip0']==0)
     ok('Was ist neu erscheint nach dem Login, mit Version '+APP_VERSION, pg.is_visible('#sheet') and 'was ist neu' in pg.inner_text('#sheet').lower() and 'version '+APP_VERSION in pg.inner_text('#sheet').lower() and 'version 1.2' in pg.inner_text('#sheet').lower())
     pg.click('#sheet [data-a="sheet-close"]'); pg.wait_for_timeout(150)
     pg.click('[data-a="start"][data-t="A"]')

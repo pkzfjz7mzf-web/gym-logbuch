@@ -88,4 +88,13 @@ for(const name in P){
 { const st = E.standardPlan(PLANS, WARMUP);
   ok('Standardplan: A und B unverändert', st.days.length===2 && st.days[0].id==='A' && st.days[1].id==='B' && JSON.stringify(st.days[0].blocks)===JSON.stringify(PLANS.A.blocks) && st.source==='standard'); }
 
+// Zeitbudget (1.7): Jeder Tag passt ins gewählte Budget, gerechnet mit demselben Modell wie die App
+for(const name of Object.keys(P)) for(const min of [30,45,60,75]){
+  const pp = Object.assign({}, P[name], {minutes:min}), pl = E.buildPlan(pp, EX, CATALOG);
+  const worst = Math.max(...pl.days.map(d => E.blocksSec(d.blocks, EX, pp.rest||{}, true)/60));
+  if(worst > min) ok('Zeitbudget '+name+' '+min+' min', false, worst.toFixed(1)+' min');
+}
+ok('Zeitbudget: alle Profile passen in 30/45/60/75 min', true);
+{ const pl = E.buildPlan(Object.assign({}, P.aaron, {minutes:60}), EX, CATALOG);
+  ok('Aaron 60 min: Tage ' + pl.days.map(d => (E.blocksSec(d.blocks, EX, {}, true)/60).toFixed(1)).join(', ') + ' min', pl.days.every(d => E.blocksSec(d.blocks, EX, {}, true) <= 3600)); }
 console.log(fail ? fail+' Fehler' : 'Alle Engine-Tests OK'); process.exit(fail?1:0);

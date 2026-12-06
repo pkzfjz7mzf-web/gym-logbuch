@@ -155,19 +155,42 @@ function repsFor(slot, id, p){
   return [8,12];
 }
 
-/* ---------- Zeit und Volumen ---------- */
-let REST = {main:90, acc:90};
-function slotSeconds(it, EX, paired){
-  if(it.mob){ const e = EX[it.ex]; return it.sets*(e.side?2:1)*(e.hold ? it.reps[0]+10 : 40); }
-  /* Pausen: die eingestellten Zeiten des Nutzers, sonst 90 s (Singer 2024: über 60 s kleiner Vorteil für Muskelaufbau, über 90 s kein nachweisbarer Zusatznutzen). */
-  const side = EX[it.ex].side ? 70 : 40, rest = it.main ? REST.main : REST.acc;
-  return it.sets*(side + (paired ? 45 : rest));
+/* ---------- Zeit und Volumen ----------
+   Ein Zeitmodell für Coach und App (seit 1.7). Die Pausen sind die eingestellten des Nutzers, Standard 90 s
+   (Singer 2024: über 60 s kleiner Vorteil für Muskelaufbau, über 90 s kein nachweisbarer Zusatznutzen).
+   Die übrigen Zeiten sind Schätzungen, keine Studienwerte: 4 s pro Wiederholung (2 s ab, 2 s auf, wie in den
+   Trainingsstudien Maeo 2023, Kinoshita 2023), 15 s zum Einrichten pro Satz, 75 s Übungswechsel,
+   Aufwärmen 4 min plus 2 Aufwärmsätze der ersten Übung. Die App vergleicht später mit der gemessenen Dauer. */
+let REST = {main:90, acc:90, ss:90, nordic:120, short:45};
+const T = {rep:4, setup:15, hold:10, side:10, change:75, mobGap:15, mobChange:20, ssGap:15, warm:240, warmRest:45, warmReps:5, testReps:5};
+function setSec(exId, reps, EX){
+  const e = EX[exId]||{}, r = reps==null ? 8 : (Array.isArray(reps) ? (reps[1]!=null ? reps[1] : reps[0]) : reps);
+  const one = e.hold ? r + T.hold : r*T.rep + T.setup;
+  return e.side ? 2*one + T.side : one;
 }
-function dayMinutes(day, EX){
-  let s = (day.blocks.some(b => b.mob) ? 4 : 8)*60;   // allgemeines Aufwärmen, mit Mobility-Block kürzer
-  day.blocks.forEach(b => b.items.forEach(it => { s += slotSeconds(it, EX, b.ss); }));
-  return Math.round(s/60);
+function restSec(key, rest){ const R = rest||REST; return +(R[key])>0 ? +R[key] : 90; }
+/* blocks: [{ss, mob, rest, items:[{ex, sets (Zahl), reps, extra:'test'|'find'|null}]}] */
+function blocksSec(blocks, EX, rest, warm){
+  let s = 0, first = null;
+  blocks.forEach(b => {
+    const its = b.items.filter(it => it.sets>0); if(!its.length) return;
+    if(b.mob){ its.forEach(it => { s += it.sets*setSec(it.ex, it.reps, EX) + (it.sets-1)*T.mobGap + T.mobChange; }); s += T.change; return; }
+    const r = restSec(b.rest || (its[0].main ? 'main' : 'acc'), rest);
+    if(b.ss && its.length>1){ const n = Math.max(...its.map(it => it.sets)); s += n*(its.reduce((a,it) => a+setSec(it.ex, it.reps, EX), 0) + T.ssGap*(its.length-1)) + (n-1)*r + T.change; }
+    else its.forEach(it => { s += it.sets*setSec(it.ex, it.reps, EX) + (it.sets-1)*r + T.change; });
+    its.forEach(it => {
+      if(!first && !(EX[it.ex]||{}).noRir) first = it;
+      const probe = setSec(it.ex, T.testReps, EX) + r;
+      if(it.extra==='test') s += probe;          // Anlaufsatz, der Testsatz zählt als Satz 1
+      if(it.extra==='find') s += 2*probe;        // Probesätze beim Gewicht finden
+    });
+  });
+  if(warm) s += T.warm + (first ? 2*(setSec(first.ex, T.warmReps, EX) + T.warmRest) : 0);
+  return s;
 }
+function slotSeconds(it, EX){ return blocksSec([{mob:!!it.mob, rest:it.main?'main':'acc', items:[it]}], EX, REST, false); }
+function daySec(day, EX){ return blocksSec(day.blocks, EX, REST, true); }
+function dayMinutes(day, EX){ return Math.round(daySec(day, EX)/60); }
 function weeklyVolume(days, EX){
   const v = {};
   days.forEach(d => d.blocks.forEach(b => b.items.forEach(it => { const m = EX[it.ex].m||{}; for(const k in m) v[k] = (v[k]||0) + it.sets*(m[k]>=1 ? 1 : 0.5); })));
@@ -194,7 +217,7 @@ function canPair(a, b, EX){ return !a.main && !b.main && !primary(a,EX).some(m =
 function buildPlan(profile, EX, CAT){
   const p = profile||{}, why = [], level = levelOf(p), gear = gearOf(p);
   const nDays = Math.max(1, Math.min(6, p.days||2)), minutes = p.minutes||60;
-  REST = {main:(p.rest && +p.rest.main) || 90, acc:(p.rest && +p.rest.acc) || 90};
+  REST = Object.assign({main:90, acc:90, ss:90, nordic:120, short:45}, p.rest||{});
   const sports = p.sports||[], hours = sports.reduce((a,s)=>a+(s.hours||0),0);
   const kinds = sports.map(s=>s.kind);
   const enduranceFirst = p.priority==='endurance';
@@ -262,7 +285,7 @@ function buildPlan(profile, EX, CAT){
       const mb = mobBlock(d.id, sc.map(x => x.k), mn.n, count, k => mn.n[k]>=2 ? 2 : 1, p, EX, CAT, gear, false, mobWeek);
       if(mb) d.blocks.unshift(mb);
     }
-    const over = () => dayMinutes(d, EX) > minutes;
+    const over = () => daySec(d, EX) > minutes*60;
     if(allowSS){
       for(let i=0; i<d.blocks.length-1 && over(); i++){
         const a = d.blocks[i], b = d.blocks[i+1];
@@ -301,12 +324,12 @@ function buildPlan(profile, EX, CAT){
     for(const l of lack){
       const opts = [];
       days.forEach(d => d.blocks.forEach(b => b.items.forEach(it => { if(it.sets<4 && !it.mob && !EX[it.ex].noRir && primary(it,EX).includes(l.m) && !(enduranceFirst && LEG.includes(it.pattern))){
-        it.sets++; const fits = dayMinutes(d,EX) <= minutes; it.sets--; if(fits) opts.push({it, mins:dayMinutes(d,EX)}); } })));
+        it.sets++; const fits = daySec(d,EX) <= minutes*60; it.sets--; if(fits) opts.push({it, mins:daySec(d,EX)}); } })));
       if(opts.length){ opts.sort((a,b) => a.it.sets-b.it.sets || a.mins-b.mins); opts[0].it.sets++; done = true; break; }
       /* Kein Satz mehr möglich (alle Übungen dieses Muskels stehen bei 4 Sätzen): eine Ergänzungsübung an dem Tag mit der meisten freien Zeit. */
       if(l.d < 1 || (enduranceFirst && ['quads','glutes','hams','adductors'].includes(l.m))) continue;
       const pats = FILL[l.m]||[]; let added = false;
-      for(const d of days.slice().sort((a,b) => dayMinutes(a,EX)-dayMinutes(b,EX))){
+      for(const d of days.slice().sort((a,b) => daySec(a,EX)-daySec(b,EX))){
         const used = {}; d.blocks.forEach(b => b.items.forEach(it => { used[it.ex] = true; }));
         for(const pat of pats){
           if(d.blocks.some(b => b.items.some(it => it.pattern===pat))) continue;
@@ -314,7 +337,7 @@ function buildPlan(profile, EX, CAT){
           if(!r.best || CAT[r.best.id].level > ctx.level || r.best.caution || !(EX[r.best.id].m||{})[l.m] || EX[r.best.id].m[l.m] < 1) continue;
           const it = {key:d.id+'.'+pat+'x', group:GROUP[pat]||pat, pattern:pat, ex:r.best.id, sets:2, reps:repsFor(slot, r.best.id, p), main:false, prio:3, alts:r.alts};
           d.blocks.push({rest:'acc', items:[it]});
-          if(dayMinutes(d,EX) <= minutes){ ctx.usedWeek[r.best.id] = true; added = true; break; }
+          if(daySec(d,EX) <= minutes*60){ ctx.usedWeek[r.best.id] = true; added = true; break; }
           d.blocks.pop();
         }
         if(added) break;
@@ -346,7 +369,7 @@ function buildPlan(profile, EX, CAT){
   const order = MOB.slice().sort((a,b) => mn.n[b]-mn.n[a]).filter(k => k!=='mob_neck' || mn.n.mob_neck>0);
   const rb = mobBlock('M', order, mn.n, Math.max(4, Math.min(6, order.filter(k => mn.n[k]>=1).length)), 2, p, EX, CAT, new Set(), true);   // Routine für zuhause: ohne Geräte
   const routine = rb ? {id:'M', kind:'mobility', name:'Mobility für freie Tage', blocks:[rb]} : null;
-  if(routine) routine.minutes = Math.round(rb.items.reduce((a,it) => a+slotSeconds(it, EX), 0)/60);
+  if(routine) routine.minutes = Math.round(blocksSec([rb], EX, REST, false)/60);
   /* Dehn-Dosis (Ingram 2024): grösster Effekt bei rund 10 Minuten statischem Dehnen pro Woche und Muskelgruppe, höchstens 4 Minuten pro Einheit zählen. */
   if(routine){
     const st = rb.items.filter(it => EX[it.ex].hold);
@@ -369,6 +392,6 @@ function standardPlan(PLANS, WARMUP){
   return {v:1, source:'standard', name:'Ganzkörper A/B', days, why:[{topic:'split', text:'Dein bisheriger Plan: zwei Ganzkörper-Einheiten im Wechsel.'}]};
 }
 
-const api = {buildPlan, standardPlan, dayMinutes, weeklyVolume, mobNeeds, LABEL, MOB_LABEL, GROUP};
+const api = {buildPlan, standardPlan, dayMinutes, blocksSec, weeklyVolume, mobNeeds, LABEL, MOB_LABEL, GROUP};
 if(typeof module !== 'undefined' && module.exports) module.exports = api; else root.COACH_ENGINE = api;
 })(typeof self !== 'undefined' ? self : this);

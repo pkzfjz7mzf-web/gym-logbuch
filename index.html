@@ -888,8 +888,11 @@ const state = {
    Release hoch, nicht pro Änderung. Alle Änderungen bis zum Release sammeln sich im obersten CHANGELOG-Eintrag
    (date: null, solange er nicht live ist). In der Testumgebung kommt «Test n» dazu (tools/build-preview.py).
    Die echte App zeigt nach einem Release einmal pro Gerät «Was ist neu». */
-const APP_VERSION = '1.6';
+const APP_VERSION = '1.7';
 const CHANGELOG = [
+  {v:'1.7', date:null, items:[
+    'Ein Zeitmodell für Coach und Startseite: Sätze, Pausen, Seitenwechsel, Übungswechsel, Aufwärmen, Mobility und Krafttests zählen mit. Wählst du 60 Minuten, plant der Coach 60 Minuten.',
+    'Passt eine Einheit heute nicht ins Zeitbudget, zum Beispiel wegen Krafttests, lässt die App Ergänzungen am Ende weg. Mit «Aufnehmen» holst du sie zurück.']},
   {v:'1.6', date:'2026-11-23', items:[
     'Der alte Plan «Ganzkörper A/B» ist weg. Ohne Plan startet die Startseite mit dem Coach. Deine bisherigen Einheiten A und B bleiben im Verlauf und in den Auswertungen.',
     'Heimroutine ohne Hamstring Slides, weil es für die Technik keine Quelle gibt. Es bleiben einbeinige Glute Bridge und Nordics.']},
@@ -1448,9 +1451,11 @@ function buildSession(type, opts){
       if(lo.length){ e.target.notes=(e.target.notes||[]).concat('Schmerz '+lo.map(r=>regionName(r)+' '+pl[r]+'/10').join(', ')+': Weiter, solange er unter 5 bleibt und morgen früh wieder weg ist. Sonst aufhören.'); }
     }));
   }
-  return {id, v:1, type, status: opts.backlog ? 'backlog' : 'active', date, startedAt:ts, endedAt:null,
+  const sess = {id, v:1, type, status: opts.backlog ? 'backlog' : 'active', date, startedAt:ts, endedAt:null,
     reentry:re, reentryFirst:firstRe, short:!!opts.short, check:opts.check||null,
     warmup: isAux(type) ? [] : warmupOf(type).map(()=>false), blocks, feel:null, fun:null, note:''};
+  if(!opts.backlog) fitBudget(sess);
+  return sess;
 }
 
 function swapEntry(s, bi, ii, exId, scope){
@@ -1536,15 +1541,28 @@ function hamThisWeek(ws){
   return r;
 }
 
-function estimateMin(s){
-  const st=state.settings; let sec = (s.warmup.length ? 540 : 60) + findActive(s)*120;
-  s.blocks.forEach(b=>{
-    const its=b.items.filter(e=>!e.skipped); if(!its.length) return;
-    const rest=st.rest[b.rest]||90;
-    if(b.ss){ const rounds=Math.max(...its.map(e=>e.sets.length)); sec += rounds*its.length*50 + rounds*rest + 45; }
-    else { const n=its[0].sets.length; sec += n*50 + (n-1)*rest + 75; }
-  });
-  return Math.max(5, Math.round(sec/300)*5);
+/* Dauer: ein Zeitmodell für Coach und App (coach/engine.js, blocksSec), mit den eingestellten Pausen.
+   Krafttest und Gewicht finden zählen mit, solange sie heute anstehen. */
+function sessionSpec(s){
+  return s.blocks.map(b=>({ss:!!b.ss, mob:!!b.mob, rest:b.rest, items:b.items.filter(e=>!e.skipped).map(e=>({ex:e.ex, sets:e.sets.length,
+    reps:(e.target&&e.target.reps)||(e.plan&&e.plan.reps)||null,
+    extra: e.find && e.find.status==='active' ? (e.find.mode==='test'?'test':'find') : null}))}));
+}
+function estimateSec(s){ return COACH.blocksSec(sessionSpec(s), EX, state.settings.rest||{}, !isAux(s.type) && (s.warmup||[]).length>0); }
+function estimateMin(s){ return Math.max(5, Math.round(estimateSec(s)/60)); }
+/* Zeitbudget aus dem Profil: passt die Einheit heute nicht (z. B. wegen Krafttests), fallen Ergänzungen von hinten weg.
+   Grundübungen (Pause «main») und Mobility bleiben. Mit «Aufnehmen» holt man sie zurück. */
+function fitBudget(s){
+  const st=state.settings, budget=+((st.profile||{}).minutes)||0;
+  if(!budget || isAux(s.type) || s.short) return;
+  const tests=s.blocks.some(b=>b.items.some(e=>!e.skipped && e.find && e.find.status==='active'));
+  for(let guard=0; guard<30 && estimateSec(s)>budget*60; guard++){
+    let cand=null;
+    for(let bi=s.blocks.length-1; bi>=0 && !cand; bi--){ const b=s.blocks[bi]; if(b.mob || b.rest==='main') continue;
+      for(let ii=b.items.length-1; ii>=0; ii--){ if(!b.items[ii].skipped){ cand=b.items[ii]; break; } } }
+    if(!cand) break;
+    cand.skipped=true; cand.skipWhy=tests ? 'Zeitbudget '+budget+' min, heute mit Krafttest' : 'Zeitbudget '+budget+' min';
+  }
 }
 
 function plates(total, single){
@@ -2401,7 +2419,7 @@ function sheetCheck(){
   if(tips.length) h+='<div class="callout">'+I.warn+'<div>'+tips.map(t=>'<div>'+t+'</div>').join('')+'</div></div>';
   if(!isAux(type)){
     const nf=findActive(buildSession(type,{preview:true}));
-    if(nf){ const min=Math.max(5, Math.round(nf*2/5)*5); h+='<div class="callout info">'+I.info+'<div><b>Gewicht finden:</b> Bei '+nf+' '+(nf===1?'Übung':'Übungen')+' bestimmst du heute das Arbeitsgewicht neu, wo möglich mit einem Krafttest. Plane ca. '+min+' Minuten mehr ein.</div></div>'; }
+    if(nf){ h+='<div class="callout info">'+I.info+'<div><b>Gewicht finden:</b> Bei '+nf+' '+(nf===1?'Übung':'Übungen')+' bestimmst du heute das Arbeitsgewicht neu, wo möglich mit einem Krafttest. Die Zeit dafür ist in der Schätzung eingerechnet. Passt es nicht in dein Zeitbudget, fallen heute Ergänzungen weg.</div></div>'; }
   }
   h+='<button class="btn pri block" data-a="ck-go">'+typeName(type)+' starten</button><button class="link" style="align-self:center" data-a="ck-skip">Ohne Check starten</button>';
   return h;
@@ -2544,7 +2562,7 @@ function obStart(){ if(!state.ob || !state.ob.none) state.ob={step:0, p:obDefaul
 /* Entwurf in die Form bringen, die die Engine erwartet. */
 function obProfile(p){
   const q=JSON.parse(JSON.stringify(p));
-  q.rest={main:(state.settings.rest||{}).main, acc:(state.settings.rest||{}).acc};
+  q.rest=Object.assign({}, state.settings.rest||{});
   q.sports=(p.sports||[]).map((k,i)=>({kind:k, hours:i===0?(+p.sportHours||0):0, hard:i===0?(+p.sportHard||0):0, race:p.race||null}));
   if(p.redflag) q.issues=(p.issues||[]).map(x=>Object.assign({}, x, {status:'acute'}));
   q.issues=(q.issues||[]).map(x=>Object.assign({}, x, {status:x.status||'sensitive'}));
