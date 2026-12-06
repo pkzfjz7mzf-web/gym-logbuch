@@ -37,10 +37,18 @@ for(const name in P){
 }
 
 // Aaron: nahe am heutigen A/B
-{ const got = ids(E.buildPlan(P.aaron, EX, CATALOG));
-  const want = ['goblet','rdl','csrow','incline','bss','facepull','deadbug','hipthrust','pullup','landmine','nordic','latlunge','pallof'];
-  const miss = want.filter(x => !got.includes(x));
-  ok('Aaron: Plan enthält die Übungen aus A/B', miss.length===0, 'fehlen: '+miss.join(', ')); }
+{ const ab = ['goblet','rdl','csrow','incline','bss','facepull','deadbug','hipthrust','pullup','landmine','nordic','latlunge','pallof'];
+  const pl = E.buildPlan(Object.assign({}, P.aaron, {current:ab}), EX, CATALOG), got = ids(pl);
+  const miss = ab.filter(x => x!=='goblet' && !got.includes(x));
+  ok('Aaron mit bisherigem Plan: Übungen bleiben (Wechsel bringt nichts)', miss.length===0, 'fehlen: '+miss.join(', '));
+  const sq = items(pl).find(i => i.pattern==='squat' && i.main);
+  ok('Aaron läuft: Kniebeuge-Hauptübung schwer belastbar statt Goblet ('+(sq&&sq.ex)+')', sq && ['backsq','frontsq','legpress'].includes(sq.ex));
+  ok('Jede Hauptübung hat eine Begründung', items(pl).filter(i => i.main).every(i => i.reason)); }
+{ const pl = E.buildPlan(Object.assign({}, P.aaron, {like:['nordic','backsq']}), EX, CATALOG), got = ids(pl);
+  ok('Vorliebe entscheidet unter Gleichwertigen (Nordic, Back Squat)', got.includes('nordic') && got.includes('backsq'), got.join(',')); }
+{ const slot = {pattern:'squat', main:true};
+  const g = E.unequal('goblet', slot, P.aaron, EX, CATALOG, null), b = E.unequal('backsq', slot, P.aaron, EX, CATALOG, null), h = E.unequal('rdl', slot, P.aaron, EX, CATALOG, null);
+  ok('Tausch: Back Squat gleichwertig, Goblet und RDL nicht (Gründe: '+g.length+', '+h.length+')', b.length===0 && g.length>0 && h.length>0, JSON.stringify({g,b,h})); }
 
 // Material
 { const g = ids(E.buildPlan(P.starter, EX, CATALOG)), wrong = g.filter(id => !['db','none','bw'].includes(EX[id].equip));

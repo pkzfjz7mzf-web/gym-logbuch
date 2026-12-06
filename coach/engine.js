@@ -35,14 +35,15 @@ const ISO = ['rear','deltiso','chestiso','latiso','biceps','triceps','kneeext','
 const GROUP = {squat:'squat', hinge:'hinge', hpull:'hrow', hpush:'incline', single:'single', rear:'rear', antiext:'antiext', glute:'glute', vpull:'vpull', vpush:'press', kneeflex:'eccHam', lateral:'lateral', antirot:'antirot', biceps:'curl', triceps:'tri', calf:'calf'};
 const LABEL = {squat:'Kniebeuge', hinge:'Hüftbeuge', single:'Einbeinig', hpush:'Drücken horizontal', vpush:'Drücken nach oben', hpull:'Rudern', vpull:'Ziehen von oben', glute:'Gesäss', kneeflex:'Beinbeuger', kneeext:'Beinstrecker', lateral:'Seitlich, Adduktoren', abduct:'Abduktoren', rear:'Hintere Schulter', latiso:'Latissimus', chestiso:'Brust isoliert', deltiso:'Schulter seitlich', biceps:'Bizeps', triceps:'Trizeps', calf:'Waden', antiext:'Rumpf gegen Hohlkreuz', antirot:'Rumpf gegen Drehung', coreflex:'Bauch'};
 
-/* Grundwert pro Übung: wie gut sie sich als Standardwahl eignet (3 = erste Wahl). Nicht genannte = 1. */
-const BASE = {goblet:3, frontsq:2, rdl:3, dbrdl:2, csrow:3, dbrow:2, cablerow:2, incline:3, dbbench:2, bbbench:2, bss:3, revlunge:2, splitsq:2,
-  facepull:3, revfly:2, deadbug:3, birddog:2, hipthrust:3, bbbridge:2, pullup:3, chinup:2, latpd:2, pullupA:2, landmine:3, seatedpress:2, ohp:2,
-  nordic:3, seatcurl:2, legcurl:2, latlunge:3, adductor:2, pallof:3, chop:2, curl:2, inclinecurl:2, pushdown:2, ohext:2, latraise:2, cablelat:2,
-  cablefly:2, pecdeck:2, straightarm:2, legext:2, legpress:2, hacksquat:2, cablecrunch:2, kneeraise:2, abduction:2,
-  tspineroll:4, openbook:3, threadneedle:2, wallslide:3, pecstretch:2, latstretch:2, chintuck:3, hipflexstretch:3, couchstretch:2, hip9090:2, lungerot:3,
-  squathold:3, adductorrock:2, figure4:2, kneetowall:3, calfstretch:2, legswing:3, hamfloss:2, inchworm:2,
-  heeltouch:2, chestopen:3, neckflex:3, hamwall:2, hip9090h:2, wallslidef:2, thomasstr:2};
+/* Übungsauswahl (seit 1.7, docs/coach/evidenz.md «Übungsauswahl»): keine selbst gesetzten Grundwerte mehr.
+   Gerät und Übungsvariante ändern Kraft und Muskelaufbau für die meisten nicht verlässlich (ACSM 2026, Haugen 2023),
+   Anpassungen sind spezifisch zur trainierten Übung (ACSM 2026, Haugen 2023), unter Gleichwertigen entscheidet die
+   Vorliebe (ACSM 2026: Programme nach Zielen, Freude und Sicherheit individualisieren).
+   HEAVY: Hauptübungen der Beine, die sich progressiv bis über 80 % des Maximums belasten lassen. In den Läuferstudien mit
+   hoher Last (Llanos-Lagos 2024) waren das Kniebeuge, Halbkniebeuge, Beinpresse, Kreuzheben, Bulgarian Split Squat und
+   Rumänisches Kreuzheben. Abgeleitet: Übungen mit Kurzhanteln oder einer Hantel vor der Brust sind durch das Halten begrenzt. */
+const HEAVY = ['backsq','frontsq','legpress','rdl','bss'];
+const LEGMAIN = ['squat','hinge','single'];
 /* Zusätzliches Material neben dem Gerätetyp. gym hat alles. */
 const NEEDS = {pullup:['bar'], chinup:['bar'], kneeraise:['bar'], invrow:['bar'], dips:['gym'], incline:['bench'], dbbench:['bench'], csrow:['bench'], bbbench:['bench'],
   skull:['bench'], inclinecurl:['bench'], dbfly:['bench'], dbpullover:['bench'], hipthrust:['bench'], seatedpress:['bench'], slhipthrust:['bench'], bss:['bench'], stepup:['bench'],
@@ -72,9 +73,10 @@ function pickMob(pattern, p, EX, CAT, gear, used, preferHold, week){
     const k = CAT[id], ex = EX[id];
     if(!ex || k.pattern!==pattern || used[id] || (p.avoid||[]).includes(id) || !available(id, ex, gear)) continue;
     if(k.triggers.some(t => trig.includes(t))) continue;
-    c.push({id, score:(BASE[id]||1) + (ex.hold ? (preferHold ? 2 : -1) : 0) - (k.level>1 ? 1 : 0) - (week && week[id] ? 2 : 0)});
+    c.push({id, k:[(p.like||[]).includes(id)?1:0, (p.current||[]).includes(id)?1:0, ex.hold ? (preferHold?1:0) : (preferHold?0:1), k.level>1?0:1, week && week[id]?0:1, -setSec(id, (ex.reps||[8,10]), EX), -Object.keys(CAT).indexOf(id)]});
   }
-  c.sort((a,b) => b.score-a.score || (a.id<b.id?-1:1));
+  /* Ohne Punkte: Vorliebe, bisheriger Plan, Halten oder Bewegen nach Bedarf, einfache Technik, Abwechslung in der Woche, weniger Zeit, Katalog-Reihenfolge */
+  c.sort((a,b) => { for(let i=0;i<a.k.length;i++) if(a.k[i]!==b.k[i]) return b.k[i]-a.k[i]; return 0; });
   return c[0] ? c[0].id : null;
 }
 function mobBlock(prefix, order, need, count, sets, p, EX, CAT, gear, preferHold, week){
@@ -118,31 +120,65 @@ function screen(id, c, p){
 
 /* Gewicht eines Ziels: Hauptziel 1, weitere Ziele 0.5, sonst 0. Alte Profile kennen nur p.goal. */
 function gw(p, g){ const G = p.goals && p.goals.length ? p.goals : [p.goal]; const i = G.indexOf(g); return i<0 ? 0 : i===0 ? 1 : 0.5; }
-function score(id, ex, c, slot, p, ctx){
-  let s = BASE[id]||1; const lvl = ctx.level;
-  if(c.level > lvl) s -= 4*(c.level-lvl);
-  if(lvl===1 && c.level===1) s += 2;
-  const sk = {squat:'squat', single:'squat', hinge:'hinge', hpush:'push', vpush:'push', hpull:'pull', vpull:'pull'}[c.pattern];
-  if(sk && (p.skill||{})[sk]!=null && p.skill[sk]<2 && c.level>=2) s -= 3;
-  if(slot.main && (ex.equip==='bb') && lvl>=2) s += 3*gw(p,'strength');
-  if((p.like||[]).includes(id)) s += 3;
-  if(ctx.usedWeek[id] && !(slot.main && p.goal==='strength')) s -= 3;
-  return s;
+/* Was der Platz verlangt. heavy: Laufen, Kraft oder Athletik bei den Hauptübungen der Beine (Llanos-Lagos 2024: hohe Last
+   verbessert die Laufökonomie, ES −0.27). bb: Ziel Kraft «schwerer heben in den Grundübungen», Spezifität (Haugen 2023). */
+function needs(slot, p){
+  const r = [];
+  if(!slot.main) return r;
+  if(LEGMAIN.includes(slot.pattern) && ((p.sports||[]).some(s => s.kind==='run') || gw(p,'strength') || gw(p,'athletic'))) r.push('heavy');
+  if(gw(p,'strength')) r.push('bb');
+  return r;
 }
-
+const NEED_WHY = {heavy:'Für dein Ziel braucht die Hauptübung der Beine schwere Last über 80 % deines Maximums (Llanos-Lagos 2024)',
+  bb:'Für dein Ziel Kraft in den Grundübungen zählt die Übung selbst: Kraft wächst vor allem in der trainierten Übung (Haugen 2023)'};
+function meets(id, ex, req){ return req==='heavy' ? HEAVY.includes(id) : req==='bb' ? ex.equip==='bb' : true; }
+const SKILL_FAM = {squat:'squat', single:'squat', hinge:'hinge', hpush:'push', vpush:'push', hpull:'pull', vpull:'pull'};
+function techFits(c, p, lvl){
+  const sk = SKILL_FAM[c.pattern];
+  if(c.level > lvl) return false;
+  if(sk && (p.skill||{})[sk]!=null && p.skill[sk]<2 && c.level>=2) return false;
+  return true;
+}
+/* Gründe, warum eine Übung für diesen Platz nicht gleichwertig ist. Leer = gleichwertig, dann zählt nur die Vorliebe. */
+function unequal(id, slot, p, EX, CAT, gear){
+  const c = CAT[id], ex = EX[id], why = []; if(!c || !ex) return ['nicht im Katalog'];
+  if(slot.pattern && c.pattern!==slot.pattern) why.push('Andere Bewegung ('+(LABEL[c.pattern]||c.pattern)+' statt '+(LABEL[slot.pattern]||slot.pattern)+'): Die Muskeln werden anders belastet, und Kraft wächst vor allem in der trainierten Bewegung (Haugen 2023)');
+  if(!available(id, ex, gear)) why.push('Gerät fehlt laut deinem Profil');
+  const sc = screen(id, c, p);
+  if(sc.out) why.push(sc.out); else if(sc.caution) why.push(sc.caution);
+  if(!techFits(c, p, levelOf(p))) why.push('Technisch anspruchsvoller als dein Stand bei den Grundbewegungen');
+  needs(slot, p).forEach(r => { if(!meets(id, ex, r)) why.push(NEED_WHY[r]); });
+  return why;
+}
+/* Auswahl ohne Punkte, als feste Reihenfolge:
+   1. erfüllt, was der Platz fürs Ziel verlangt  2. passt zum Technikstand  3. ohne Vorsicht wegen Beschwerden
+   4. deine Vorliebe  5. schon in deinem Plan (Wechsel bringt nichts: ACSM 2026, Kassiano 2022)
+   6. diese Woche noch nicht dran (etwas Abwechslung kann regional helfen, Kassiano 2022)  7. einfachere Technik
+   8. braucht weniger Zeit (Zeitbudget)  9. Reihenfolge im Katalog. 7–9 sind Abwägungen unter Gleichwertigen, keine Studienwerte. */
 function pick(slot, p, EX, CAT, ctx, dayUsed){
-  const cands = [], rejected = [];
-  for(const id in CAT){
+  const cands = [], rejected = [], req = needs(slot, p), order = Object.keys(CAT);
+  for(const id of order){
     const c = CAT[id], ex = EX[id];
     if(!ex || c.pattern!==slot.pattern || dayUsed[id] || (p.avoid||[]).includes(id)) continue;
     if(!available(id, ex, ctx.gear)) continue;
     if(c.level - ctx.level >= 2) continue;
     const sc = screen(id, c, p);
-    if(sc.out){ rejected.push({id, why:sc.out}); continue; }
-    cands.push({id, caution:sc.caution||null, score:score(id, ex, c, slot, p, ctx) - (sc.caution?1:0)});
+    if(sc.out){ rejected.push({id, why:sc.out, need:req.every(r => meets(id, ex, r))}); continue; }
+    const k = [req.filter(r => meets(id, ex, r)).length, techFits(c, p, ctx.level)?1:0, sc.caution?0:1, (p.like||[]).includes(id)?1:0,
+      (p.current||[]).includes(id)?1:0, ctx.usedWeek[id]?0:1, -c.level, -setSec(id, null, EX), -order.indexOf(id)];
+    cands.push({id, caution:sc.caution||null, k});
   }
-  cands.sort((a,b) => b.score-a.score || (a.id<b.id?-1:1));
-  return {best:cands[0]||null, alts:cands.slice(1,3).map(x=>x.id), rejected};
+  cands.sort((a,b) => { for(let i=0;i<a.k.length;i++) if(a.k[i]!==b.k[i]) return b.k[i]-a.k[i]; return 0; });
+  const best = cands[0]||null;
+  if(best){
+    const same = cands.slice(1).filter(x => x.k.slice(0,3).join()===best.k.slice(0,3).join()).map(x => x.id);
+    const r = [];
+    req.forEach(q => { if(meets(best.id, EX[best.id], q)) r.push(q==='heavy' ? 'lässt sich schwer belasten, wichtig für dein Ziel' : 'Langhantel, Kraft wächst in der trainierten Übung'); });
+    r.push(best.k[3] ? 'deine Vorliebe' : best.k[4] ? 'schon in deinem Plan' : same.length ? 'gleichwertig mit '+same.slice(0,3).map(x => EX[x].name).join(', ')+', tauschen geht ohne Nachteil' : 'keine gleichwertige Alternative');
+    best.reason = r.join(' · ');
+    best.same = same;
+  }
+  return {best, alts:cands.slice(1,3).map(x=>x.id), rejected};
 }
 
 function repsFor(slot, id, p){
@@ -262,10 +298,10 @@ function buildPlan(profile, EX, CAT){
       used[r.best.id] = ctx.usedWeek[r.best.id] = true;
       let sets = baseSets(slot); if(LEG.includes(slot.pattern) && enduranceFirst) sets = Math.max(2, sets-1);
       const n = d.items.filter(x => x.pattern===slot.pattern).length;
-      const it = {key:d.id+'.'+slot.pattern+(n?n+1:''), group:GROUP[slot.pattern]||slot.pattern, pattern:slot.pattern, ex:r.best.id, sets, reps:repsFor(slot, r.best.id, p), main:slot.main, prio:slot.prio, alts:r.alts};
+      const it = {key:d.id+'.'+slot.pattern+(n?n+1:''), group:GROUP[slot.pattern]||slot.pattern, pattern:slot.pattern, ex:r.best.id, sets, reps:repsFor(slot, r.best.id, p), main:slot.main, prio:slot.prio, alts:r.alts, reason:r.best.reason};
       if(primary(it, EX).some(m => (p.focus||[]).includes(m))){ it.sets = Math.min(4, it.sets+1); it.prio = Math.min(it.prio, 2); }
       if(r.best.caution){ it.caution = r.best.caution; why.push({topic:'vorsicht', text:EX[it.ex].name+': '+r.best.caution+'.'}); }
-      const first = r.rejected.find(x => (BASE[x.id]||1) > (BASE[it.ex]||1));
+      const first = slot.main ? r.rejected.find(x => x.need && !r.best.k[0]) : null;
       if(first) why.push({topic:'ersatz', text:EX[it.ex].name+' statt '+EX[first.id].name+': '+first.why+'.'});
       d.items.push(it);
     });
@@ -335,7 +371,7 @@ function buildPlan(profile, EX, CAT){
           if(d.blocks.some(b => b.items.some(it => it.pattern===pat))) continue;
           const slot = {pattern:pat, main:false, prio:3}, r = pick(slot, p, EX, CAT, ctx, used);
           if(!r.best || CAT[r.best.id].level > ctx.level || r.best.caution || !(EX[r.best.id].m||{})[l.m] || EX[r.best.id].m[l.m] < 1) continue;
-          const it = {key:d.id+'.'+pat+'x', group:GROUP[pat]||pat, pattern:pat, ex:r.best.id, sets:2, reps:repsFor(slot, r.best.id, p), main:false, prio:3, alts:r.alts};
+          const it = {key:d.id+'.'+pat+'x', group:GROUP[pat]||pat, pattern:pat, ex:r.best.id, sets:2, reps:repsFor(slot, r.best.id, p), main:false, prio:3, alts:r.alts, reason:r.best.reason};
           d.blocks.push({rest:'acc', items:[it]});
           if(daySec(d,EX) <= minutes*60){ ctx.usedWeek[r.best.id] = true; added = true; break; }
           d.blocks.pop();
@@ -392,6 +428,6 @@ function standardPlan(PLANS, WARMUP){
   return {v:1, source:'standard', name:'Ganzkörper A/B', days, why:[{topic:'split', text:'Dein bisheriger Plan: zwei Ganzkörper-Einheiten im Wechsel.'}]};
 }
 
-const api = {buildPlan, standardPlan, dayMinutes, blocksSec, weeklyVolume, mobNeeds, LABEL, MOB_LABEL, GROUP};
+const api = {unequal, needs, buildPlan, standardPlan, dayMinutes, blocksSec, weeklyVolume, mobNeeds, LABEL, MOB_LABEL, GROUP};
 if(typeof module !== 'undefined' && module.exports) module.exports = api; else root.COACH_ENGINE = api;
 })(typeof self !== 'undefined' ? self : this);
