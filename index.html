@@ -894,7 +894,10 @@ const CHANGELOG = [
   {v:'1.7', date:null, items:[
     'Ein Zeitmodell für Coach und Startseite: Sätze, Pausen, Seitenwechsel, Übungswechsel, Aufwärmen, Mobility und Krafttests zählen mit. Wählst du 60 Minuten, plant der Coach 60 Minuten.',
     'Passt eine Einheit heute nicht ins Zeitbudget, zum Beispiel wegen Krafttests, lässt die App Ergänzungen am Ende weg, wenn nötig auch weitere Übungen. Das Budget gilt inklusive Tests. Mit «Aufnehmen» holst du sie zurück.',
-    'Dauert dein Plan länger als dein Zeitbudget, passt ihn «Plan an … min anpassen» mit deinem gespeicherten Profil an, ohne Fragen.']},
+    'Dauert dein Plan länger als dein Zeitbudget, passt ihn «Plan an … min anpassen» mit deinem gespeicherten Profil an, ohne Fragen.',
+    'Neu im Katalog: Back Squat.',
+    'Der Coach wählt Übungen nach belegten Regeln: was dein Ziel verlangt (Laufen und Kraft: schwer belastbare Hauptübung für die Beine), was zu Beweglichkeit, Beschwerden und Technik passt, dann deine Vorliebe, sonst bleibt deine bisherige Übung. Im Plan steht bei jeder Übung, warum sie drin ist.',
+    'Tauschen: Gleichwertige Übungen tauschst du direkt. Bei nicht gleichwertigen zeigt die App zuerst, was sich ändert und warum, und du bestätigst ein zweites Mal.']},
   {v:'1.6', date:'2026-11-23', items:[
     'Der alte Plan «Ganzkörper A/B» ist weg. Ohne Plan startet die Startseite mit dem Coach. Deine bisherigen Einheiten A und B bleiben im Verlauf und in den Auswertungen.',
     'Heimroutine ohne Hamstring Slides, weil es für die Technik keine Quelle gibt. Es bleiben einbeinige Glute Bridge und Nordics.']},
@@ -2485,15 +2488,21 @@ function sheetSwap(){
   const ch=swapChoices(w.group), used=swapUsedElsewhere(w), hidden=[];
   const keep=id=>{ if(id===w.cur || id===orig || !used.has(id)) return true; hidden.push(id); return false; };
   const same=ch.same.filter(keep), fams=ch.fams.map(f=>({label:f.label, ex:f.ex.filter(keep)})).filter(f=>f.ex.length);
+  const uq=id=>swapUnequal(w, pit, orig, id);
+  if(w.ack){ const why=uq(w.sel);
+    return '<h2 id="sh-t">'+esc(EX[w.sel].name)+' ist nicht gleichwertig</h2><p class="lead">Statt '+esc(EX[w.cur].name)+'. Das verändert, was die Einheit bewirkt:</p><ul class="ob-why">'+why.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>'
+      +'<button class="btn pri block" data-a="sw-go">Trotzdem tauschen</button><button class="link" style="align-self:center" data-a="sw-back">Zurück zur Auswahl</button>'; }
+  const all=[...same, ...[].concat(...fams.map(f=>f.ex))], eq=all.filter(id=>id===w.cur || !uq(id).length), neq=all.filter(id=>id!==w.cur && uq(id).length);
   const opt=id=>{
     const def=EX[id], last=perfHistory(id, Infinity, null)[0];
     const tg=[]; if(id===orig) tg.push('<span class="chip">Original</span>'); if(id===w.cur) tg.push('<span class="chip acc">'+(w.mode==='settings'?'Im Plan':'Aktuell')+'</span>');
-    return '<button class="opt'+(w.sel===id?' on':'')+'" role="radio" aria-checked="'+(w.sel===id)+'" data-a="sw-sel" data-v="'+id+'"><span class="radio"></span><span class="tx"><b>'+esc(def.name)+'</b><small>'+esc(gearOf(def))+' · '+(last?'zuletzt '+fmtShort(last.s.date)+': '+esc(fmtSets(last.sets,def,false)):'noch nie gemacht')+'</small></span>'+(tg.length?'<span class="chips">'+tg.join('')+'</span>':'')+'</button>';
+    const nw=id===w.cur ? [] : uq(id);
+    return '<button class="opt'+(w.sel===id?' on':'')+'" role="radio" aria-checked="'+(w.sel===id)+'" data-a="sw-sel" data-v="'+id+'"><span class="radio"></span><span class="tx"><b>'+esc(def.name)+'</b>'+(nw.length?'<small style="color:var(--warn,#b45309)">'+esc(nw[0])+'</small>':'')+'<small>'+esc(gearOf(def))+' · '+(last?'zuletzt '+fmtShort(last.s.date)+': '+esc(fmtSets(last.sets,def,false)):'noch nie gemacht')+'</small></span>'+(tg.length?'<span class="chips">'+tg.join('')+'</span>':'')+'</button>';
   };
-  let h='<h2 id="sh-t">Übung tauschen</h2><p class="lead">'+(w.mode==='settings'?'Gilt ab der nächsten Einheit. ':'')+'Gleiche Bewegung oder andere Übungen für dieselben Muskeln.</p>';
+  let h='<h2 id="sh-t">Übung tauschen</h2><p class="lead">'+(w.mode==='settings'?'Gilt ab der nächsten Einheit. ':'')+'Gleichwertige Übungen bewirken für dein Ziel dasselbe, da entscheidet deine Vorliebe.</p>';
   if(g.note) h+='<div class="callout info">'+I.info+'<div>'+esc(g.note)+'</div></div>';
-  h+='<div class="sw-sec"><h3 class="eyebrow" id="sw-h1">Gleiche Bewegung · '+esc(g.label)+'</h3><div class="opts" role="radiogroup" aria-labelledby="sw-h1">'+same.map(opt).join('')+'</div></div>';
-  fams.forEach((f,fi)=>{ h+='<div class="sw-sec"><h3 class="eyebrow" id="sw-h'+(fi+2)+'">Andere Bewegung · '+esc(f.label)+'</h3><div class="opts" role="radiogroup" aria-labelledby="sw-h'+(fi+2)+'">'+f.ex.map(opt).join('')+'</div></div>'; });
+  h+='<div class="sw-sec"><h3 class="eyebrow" id="sw-h1">Gleichwertig · nur Vorliebe</h3><div class="opts" role="radiogroup" aria-labelledby="sw-h1">'+eq.map(opt).join('')+'</div></div>';
+  if(neq.length) h+='<div class="sw-sec"><h3 class="eyebrow" id="sw-h2">Nicht gleichwertig · mit Begründung</h3><div class="opts" role="radiogroup" aria-labelledby="sw-h2">'+neq.map(opt).join('')+'</div></div>';
   if(hidden.length) h+='<p class="sw-sub">Nicht aufgeführt, weil schon in der Einheit: '+esc(hidden.map(id=>EX[id].short||EX[id].name).join(', '))+'.</p>';
   if(w.mode==='session'){
     if(w.key) h+='<div class="q"><div class="q-l">Gilt für</div>'+segRow('sw-scope', [['once','Nur heute'],['always','Dauerhaft im Plan']], w.scope)+'</div>';
@@ -2504,6 +2513,14 @@ function sheetSwap(){
   return h;
 }
 
+/* Gleichwertig heisst: gleiche Bewegung, erfüllt dasselbe für dein Ziel, passt zu Beweglichkeit, Beschwerden und Technikstand
+   (COACH.unequal, Quellen in docs/coach/evidenz.md «Übungsauswahl»). Sonst kommt vor dem Tausch ein Hinweis mit Begründung. */
+function swapUnequal(w, pit, orig, id){
+  if(!COACH || !COACH.unequal || !COACH_CAT) return [];
+  const base=orig||w.cur, c=COACH_CAT[base]||COACH_CAT[w.cur]||{}, pr=state.settings.profile;
+  const p=pr ? obProfile(pr) : {}, slot={pattern:c.pattern, main:pit ? !!pit.main : !!(EX[base]||{}).main};
+  return COACH.unequal(id, slot, p, EX, COACH_CAT, COACH.gearOf ? COACH.gearOf(p) : null);
+}
 function sheetConfirm(){
   const c=state.confirm;
   return '<h2 id="sh-t">'+esc(c.title)+'</h2><p class="lead" style="margin-top:-6px">'+esc(c.text)+'</p><button class="btn bad block" data-a="confirm-ok">'+esc(c.ok)+'</button><button class="link" style="align-self:center" data-a="sheet-close">Abbrechen</button>';
@@ -2583,6 +2600,8 @@ function obProfile(p){
   q.sports=(p.sports||[]).map((k,i)=>({kind:k, hours:i===0?(+p.sportHours||0):0, hard:i===0?(+p.sportHard||0):0, race:p.race||null}));
   if(p.redflag) q.issues=(p.issues||[]).map(x=>Object.assign({}, x, {status:'acute'}));
   q.issues=(q.issues||[]).map(x=>Object.assign({}, x, {status:x.status||'sensitive'}));
+  const pl=state.settings.plan;   // bisherige Übungen bleiben, wenn gleichwertig (Wechsel bringt nichts)
+  if(pl && Array.isArray(pl.days)) q.current=[...new Set([].concat(...pl.days.map(d=>[].concat(...(d.blocks||[]).map(b=>b.items.map(it=>resolveEx(it)))))))];
   return q;
 }
 /* Die Liste der Bildschirme hängt von den Antworten ab. [id, Kapitel] */
@@ -2731,7 +2750,7 @@ function sheetOb(){
 }
 
 function planDayHtml(d){
-  const row=it=>{ const def=EX[it.ex]||{name:it.ex}; return '<div class="plan-row"><span class="no"></span><span class="nm">'+esc(def.name)+'</span><span class="tg">'+it.sets+' × '+(it.reps[0]===it.reps[1]?it.reps[0]:it.reps[0]+'–'+it.reps[1])+(def.hold?' s':'')+'</span></div>'; };
+  const row=it=>{ const def=EX[it.ex]||{name:it.ex}; return '<div class="plan-row"><span class="no"></span><span class="nm">'+esc(def.name)+(it.reason?'<small style="display:block;color:var(--muted);font-size:12px;font-weight:400">'+esc(it.reason)+'</small>':'')+'</span><span class="tg">'+it.sets+' × '+(it.reps[0]===it.reps[1]?it.reps[0]:it.reps[0]+'–'+it.reps[1])+(def.hold?' s':'')+'</span></div>'; };
   let h='<div class="ob-card"><div class="ob-dayh"><b>'+esc(d.name)+'</b><span>'+(d.minutes?'ca. '+d.minutes+' min':'')+'</span></div><div class="plan-list">';
   d.blocks.forEach(b=>{ if(b.mob) h+='<div class="ob-blk">Mobility</div>'; else if(b.ss) h+='<div class="ob-blk">Supersatz</div>'; h+=b.items.map(row).join(''); if(b.mob||b.ss) h+='<div class="ob-blk end"></div>'; });
   return h+'</div></div>';
@@ -3489,10 +3508,12 @@ function onClick(ev){
       openSheet('swap'); break;
     }
     case 'plan-swap': { const it=planItemAny(d.k); if(!it) break; const cur=resolveEx(it); state.swap={mode:'settings', key:d.k, group:it.group, cur, sel:cur}; openSheet('swap'); break; }
-    case 'sw-sel': state.swap.sel=d.v; renderSheet(); break;
+    case 'sw-sel': state.swap.sel=d.v; state.swap.ack=false; renderSheet(); break;
+    case 'sw-back': state.swap.ack=false; renderSheet(); break;
     case 'sw-scope': state.swap.scope=d.v; renderSheet(); break;
     case 'sw-go': {
       const w=state.swap; if(!w) break;
+      if(!w.ack && w.sel!==w.cur){ const pit=planItemAny(w.key); if(swapUnequal(w, pit, pit?pit.ex:null, w.sel).length){ w.ack=true; renderSheet(); break; } }
       if(w.mode==='settings'){ setSwap(w.key, w.sel); state.sheet=null; render(); toast(EX[w.sel].name+' ist jetzt im Plan'); break; }
       const cs=curSession(); if(!cs) break;
       const from=w.cur;

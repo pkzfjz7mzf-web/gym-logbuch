@@ -272,3 +272,25 @@ Aaron, 23.11.: Auch Technikbeschreibungen fallen unter die Evidenz-Pflicht.
 1. Volle Nuzzo-Tabelle (übungsspezifische Kurven) für den Krafttest N5.
 2. Statisches Dehnen direkt vor dem Krafttraining (akute Wirkung auf die Kraft): nicht geprüft. Der Gym-Block bevorzugt dynamische Übungen, diese Wahl ist noch ohne Quelle.
 3. Obergrenze 4 Sätze pro Übung: ohne Quelle, reine Praxis.
+
+## Übungsauswahl (6.12.2026)
+Anlass: Aaron fragte, warum Goblet Squat statt Beinpresse, Front Squat oder Back Squat. Die Auswahl lief über selbst gesetzte Grundwerte (BASE) ohne Quelle. Entfernt.
+
+### Quellen
+- **ACSM 2026** (siehe oben), Volltext bis etwa zur Hälfte gelesen: Freie Gewichte gegen Maschinen ändern die Kraft nicht (1 Review, n = 683), Muskelaufbau nicht bestimmbar. Variierte Übungsauswahl: Kraft nicht bestimmbar, Muskelaufbau nicht bestimmbar oder tiefer (1 Review, n = 218). «Training adaptations are specific to the training stimulus applied», bei nicht Fortgeschrittenen mit beträchtlicher Übertragung. Programme nach Zielen, Freude, Sicherheit und Dranbleiben individualisieren. Diskussion nicht gelesen.
+- **Haugen 2023:** Haugen ME, Vårvik FT, Larsen S, Haugen AS, van den Tillaar R, Bjørnsen T. BMC Sports Sci Med Rehabil. 2023;15:103. doi:10.1186/s13102-023-00713-4. 13 Studien, 1016 Personen. Getestet mit freien Gewichten: SMD −0.21 zugunsten freier Gewichte, mit Maschinen 0.29 (n.s.), neutral getestet kein Unterschied, Muskelaufbau −0.06 (n.s.). Schluss: Kraft spezifisch zur Trainingsform, Wahl nach Vorliebe und Ziel. Volltext über eine Zusammenfassung gelesen.
+- **Llanos-Lagos 2024:** Llanos-Lagos C, Ramirez-Campillo R, Moran J, Sáez de Villarreal E. Sports Med. 2024. doi:10.1007/s40279-023-01978-y. 31 Studien, 652 Mittel- und Langstreckenläufer. Hohe Last (≥ 80 % 1RM): Laufökonomie ES −0.27, p = 0.039. Übungen in den Studien mit hoher Last: Kniebeuge, Halbkniebeuge, Beinpresse, Kreuzheben, Wadenheben, Bulgarian Split Squat, Rumänisches Kreuzheben, Beinstrecker, Beinbeuger. Volltext über eine Zusammenfassung gelesen.
+- **Kassiano 2022:** J Strength Cond Res. 2022;36(6):1753–1762. doi:10.1519/JSC.0000000000004258. Nur Abstract: etwas systematische Abwechslung kann regionalen Muskelaufbau fördern, zu häufiger Wechsel kann schaden.
+- **Gullett 2009:** J Strength Cond Res. 2009;23(1):284–292. Nur Abstract: Front und Back Squat mit ähnlicher Muskelaktivität, Front Squat mit weniger Druck aufs Knie.
+- **Back Squat Technik:** NSCA Lifting Proficiencies (WIU, Schlüssel nscalp) und ACE Exercise Library, beide gelesen.
+
+### Regeln im Coach (`coach/engine.js`: needs, unequal, pick)
+| Regel | Status | Quelle |
+|---|---|---|
+| Keine Grundwerte pro Übung | Belegt: Gerät und Variante ändern das Ergebnis für die meisten nicht verlässlich | ACSM 2026, Haugen 2023 |
+| Laufen, Kraft oder Athletik: Hauptübung der Beine schwer belastbar (HEAVY: Back Squat, Front Squat, Beinpresse, RDL, Bulgarian Split Squat) | Abgeleitet: hohe Last belegt, Liste aus den Studienübungen. Dass Goblet und Kurzhantelvarianten durch das Halten begrenzt sind, ist abgeleitet | Llanos-Lagos 2024 |
+| Ziel Kraft: Langhantel in den Hauptübungen | Abgeleitet aus der Spezifität | Haugen 2023, ACSM 2026 |
+| Unter Gleichwertigen: Vorliebe, sonst bisherige Übung | Belegt: Vorliebe und Dranbleiben zählen, Wechsel bringt nichts | ACSM 2026, Kassiano 2022 |
+| Zweiter Tag in der Woche wenn möglich andere gleichwertige Übung | Abgeleitet, schwach (nur Abstract) | Kassiano 2022 |
+| Danach einfachere Technik, weniger Zeit, Katalog-Reihenfolge | Keine Studienwerte, Abwägung unter Gleichwertigen | – |
+| Gleichwertig beim Tausch: gleiche Bewegung, erfüllt die Zielregel, passt zu Beweglichkeit, Beschwerden, Technik und Gerät. Sonst Hinweis mit Grund und zweite Bestätigung | Abgeleitet aus den Regeln oben | – |

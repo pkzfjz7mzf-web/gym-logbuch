@@ -428,6 +428,6 @@ function standardPlan(PLANS, WARMUP){
   return {v:1, source:'standard', name:'Ganzkörper A/B', days, why:[{topic:'split', text:'Dein bisheriger Plan: zwei Ganzkörper-Einheiten im Wechsel.'}]};
 }
 
-const api = {unequal, needs, buildPlan, standardPlan, dayMinutes, blocksSec, weeklyVolume, mobNeeds, LABEL, MOB_LABEL, GROUP};
+const api = {unequal, needs, gearOf, buildPlan, standardPlan, dayMinutes, blocksSec, weeklyVolume, mobNeeds, LABEL, MOB_LABEL, GROUP};
 if(typeof module !== 'undefined' && module.exports) module.exports = api; else root.COACH_ENGINE = api;
 })(typeof self !== 'undefined' ? self : this);
