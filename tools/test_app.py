@@ -44,18 +44,23 @@ with sync_playwright() as p:
       const left=[...document.querySelectorAll('#main .plan-row:not(.skip)')].length; delete st.profile; G.render(); return {m, left}; }""")
     ok('Zeitbudget 15 min: auch Grundübungen fallen weg, Schätzung höchstens 15 min '+str(r), r['m']<=15 and r['left']>=1)
     ok('Was ist neu erscheint nach dem Login, mit Version '+APP_VERSION, pg.is_visible('#sheet') and 'was ist neu' in pg.inner_text('#sheet').lower() and 'version '+APP_VERSION in pg.inner_text('#sheet').lower() and 'version 1.2' in pg.inner_text('#sheet').lower())
+    lk=pg.evaluate("()=>document.body.style.position")
     pg.click('#sheet [data-a="sheet-close"]'); pg.wait_for_timeout(150)
-    # Plan an Zeitbudget anpassen (1.7): ohne Onboarding, mit gespeichertem Profil
-    pg.evaluate("()=>{ const G=window.__gl, st=G.state.settings; st.profile=Object.assign(G.obDefault(), {minutes:30, done:G.todayStr()}); G.render(); }"); pg.wait_for_timeout(150)
-    vis=pg.is_visible('#main [data-a="fit-open"]')
-    pg.click('#main [data-a="fit-open"]'); pg.wait_for_timeout(200)
-    sh=pg.inner_text('#sheet') if vis else ''
+    ok('Sheet offen: Hintergrund gesperrt, danach wieder frei', lk=='fixed' and pg.evaluate("()=>document.body.style.position")=='')
+    # Nach dem Update (1.7): App fragt einmal, zeigt Folgen von «Neu rechnen» und «Behalten»
+    pg.evaluate("()=>{ const G=window.__gl, st=G.state.settings; delete st.planCheck; st.profile=Object.assign(G.obDefault(), {minutes:30, done:G.todayStr()}); G.render(); }"); pg.wait_for_timeout(200)
+    sh=pg.inner_text('#sheet') if pg.is_visible('#sheet [data-a="fit-keep"]') else ''
+    pg.click('#sheet [data-a="fit-keep"]'); pg.wait_for_timeout(200)
+    r = pg.evaluate("""()=>{ const G=window.__gl, st=G.state.settings; G.render(); const again=!!document.querySelector('#sheet [data-a="fit-keep"]');
+      const kept=st.plan.days[0].name; return {again, check:st.planCheck, kept}; }""")
+    ok('Nach Update: Frage mit beiden Folgen, «Behalten» behält Plan, kommt nicht wieder '+str(r), 'neu rechnen' in sh.lower() and 'behalten' in sh.lower() and 'weg fallen' in sh.lower() and not r['again'] and r['check']=='1.7')
+    pg.evaluate("()=>{ const G=window.__gl, st=G.state.settings; delete st.planCheck; G.render(); }"); pg.wait_for_timeout(200)
+    sh=pg.inner_text('#sheet') if pg.is_visible('#sheet [data-a="fit-apply"]') else ''
     pg.click('#sheet [data-a="fit-apply"]'); pg.wait_for_timeout(200)
-    r = pg.evaluate("""()=>{ const G=window.__gl, st=G.state.settings;
-      const gone=!document.querySelector('#main [data-a="fit-open"]');
-      G.planActivate(window.COACH_ENGINE.standardPlan(G.STD_PLANS, G.WARMUP)); delete st.profile; G.render(); return {gone}; }""")
-    import re as _re; neu=[int(x) for x in _re.findall(r'neu ca\. (\d+) min', sh)]
-    ok('Plan an 30 min anpassen: Hinweis da, ohne Fragen neu gerechnet, alle Tage <=30, danach weg '+str(neu)+str(r), vis and neu and max(neu)<=30 and r['gone'])
+    import re as _re; neu=[int(x) for x in _re.findall(r'ca\. (\d+) min \(bisher', sh)]
+    r = pg.evaluate("""()=>{ const G=window.__gl, st=G.state.settings; const c=st.planCheck;
+      G.planActivate(window.COACH_ENGINE.standardPlan(G.STD_PLANS, G.WARMUP)); delete st.profile; G.render(); return {c}; }""")
+    ok('Nach Update: «Neu rechnen» ohne Fragen, alle Tage <=30 min '+str(neu)+str(r), neu and max(neu)<=30 and r['c']=='1.7')
     pg.click('[data-a="start"][data-t="A"]')
     ok('Check zeigt Hinweis zum Arbeitsgewicht', 'krafttest' in pg.inner_text('#sheet').lower())
     pg.click('text=Ohne Check starten'); pg.click('text=Alles erledigt')
