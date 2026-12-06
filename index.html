@@ -892,7 +892,7 @@ const APP_VERSION = '1.7';
 const CHANGELOG = [
   {v:'1.7', date:null, items:[
     'Ein Zeitmodell für Coach und Startseite: Sätze, Pausen, Seitenwechsel, Übungswechsel, Aufwärmen, Mobility und Krafttests zählen mit. Wählst du 60 Minuten, plant der Coach 60 Minuten.',
-    'Passt eine Einheit heute nicht ins Zeitbudget, zum Beispiel wegen Krafttests, lässt die App Ergänzungen am Ende weg. Mit «Aufnehmen» holst du sie zurück.',
+    'Passt eine Einheit heute nicht ins Zeitbudget, zum Beispiel wegen Krafttests, lässt die App Ergänzungen am Ende weg, wenn nötig auch weitere Übungen. Das Budget gilt inklusive Tests. Mit «Aufnehmen» holst du sie zurück.',
     'Dauert dein Plan länger als dein Zeitbudget, passt ihn «Plan an … min anpassen» mit deinem gespeicherten Profil an, ohne Fragen.']},
   {v:'1.6', date:'2026-11-23', items:[
     'Der alte Plan «Ganzkörper A/B» ist weg. Ohne Plan startet die Startseite mit dem Coach. Deine bisherigen Einheiten A und B bleiben im Verlauf und in den Auswertungen.',
@@ -1563,6 +1563,18 @@ function fitBudget(s){
       for(let ii=b.items.length-1; ii>=0; ii--){ if(!b.items[ii].skipped){ cand=b.items[ii]; break; } } }
     if(!cand) break;
     cand.skipped=true; cand.skipWhy=tests ? 'Zeitbudget '+budget+' min, heute mit Krafttest' : 'Zeitbudget '+budget+' min';
+  }
+  /* Das Budget ist hart: Reicht das nicht, fallen auch Grundübungen und zuletzt Mobility von hinten weg.
+     Mindestens eine Übung bleibt. Ausgelassenes kommt mit der nächsten Runde wieder dran. */
+  const left=()=>s.blocks.reduce((n,b)=>n+b.items.filter(e=>!e.skipped).length,0);
+  for(const mobPass of [false,true]){
+    for(let guard=0; guard<30 && estimateSec(s)>budget*60 && left()>1; guard++){
+      let cand=null;
+      for(let bi=s.blocks.length-1; bi>=0 && !cand; bi--){ const b=s.blocks[bi]; if(!!b.mob!==mobPass) continue;
+        for(let ii=b.items.length-1; ii>=0; ii--){ if(!b.items[ii].skipped){ cand=b.items[ii]; break; } } }
+      if(!cand) break;
+      cand.skipped=true; cand.skipWhy=tests ? 'Zeitbudget '+budget+' min, heute mit Krafttest' : 'Zeitbudget '+budget+' min';
+    }
   }
 }
 

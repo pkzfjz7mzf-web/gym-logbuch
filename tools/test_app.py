@@ -38,6 +38,11 @@ with sync_playwright() as p:
       const skip=[...document.querySelectorAll('#main .plan-row.skip')].length; delete st.profile; G.render();
       const skip0=[...document.querySelectorAll('#main .plan-row.skip')].length; return {m, skip, skip0}; }""")
     ok('Zeitbudget 30 min: Ergänzungen ausgelassen, Schätzung höchstens 30 min '+str(r), r['skip']>0 and r['m']<=30 and r['skip0']==0)
+    # Budget ist hart, auch wenn Ergänzungen nicht reichen (15 min)
+    r = pg.evaluate("""()=>{ const G=window.__gl, st=G.state.settings; st.profile={minutes:15}; G.render();
+      const t=document.querySelector('#main .hero-sub').textContent, m=+(t.match(/ca\\. (\\d+) min/)||[])[1];
+      const left=[...document.querySelectorAll('#main .plan-row:not(.skip)')].length; delete st.profile; G.render(); return {m, left}; }""")
+    ok('Zeitbudget 15 min: auch Grundübungen fallen weg, Schätzung höchstens 15 min '+str(r), r['m']<=15 and r['left']>=1)
     ok('Was ist neu erscheint nach dem Login, mit Version '+APP_VERSION, pg.is_visible('#sheet') and 'was ist neu' in pg.inner_text('#sheet').lower() and 'version '+APP_VERSION in pg.inner_text('#sheet').lower() and 'version 1.2' in pg.inner_text('#sheet').lower())
     pg.click('#sheet [data-a="sheet-close"]'); pg.wait_for_timeout(150)
     # Plan an Zeitbudget anpassen (1.7): ohne Onboarding, mit gespeichertem Profil
