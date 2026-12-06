@@ -19,6 +19,7 @@
 (function(root){
 const ROWS = {
   goblet:     ['squat',1,'squat1','deepknee','knee hip',1],
+  backsq:     ['squat',3,'squat1','deepknee axial','knee hip lowback',1],
   frontsq:    ['squat',3,'squat2','deepknee axial','knee hip lowback wrist',1],
   legpress:   ['squat',1,'','deepknee','knee hip',1],
   rdl:        ['hinge',2,'toes1','bend','lowback hams',1],

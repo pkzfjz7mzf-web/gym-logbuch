@@ -93,6 +93,11 @@ const EXPLAIN = {
     'Bauch anspannen und den Körper anheben, Kopf bis Fersen eine gerade Linie, Wirbelsäule neutral. Halten und normal weiteratmen. Nach der Zeit ablegen.',
     ['Hüfte sackt durch: Bauch fest, Linie halten.', 'Hohlkreuz: Becken neutral halten.', 'Ellbogen vor oder hinter den Schultern: direkt darunter.', 'Luft anhalten: normal atmen.', 'Zu schnell länger halten: erst steigern, wenn die Haltung sauber bleibt.'],
     ['nscab','nasm']],
+  backsq: [
+    'Stange im Ständer knapp unter Schulterhöhe. Darunter gehen, die Stange liegt auf dem oberen Rücken: hoch über den hinteren Schultern am Nackenansatz oder tiefer quer über dem Trapez, nie auf dem Nacken. Griff etwas breiter als schulterbreit. Brust hoch, Schulterblätter zusammen. Aufstehen, die Stange abheben, ein bis zwei Schritte zurück. Füsse schulterbreit oder etwas breiter, Fussspitzen leicht nach aussen.',
+    'Hüfte und Knie langsam beugen, der Winkel des Oberkörpers bleibt etwa gleich. Rücken flach, Brust hoch, Fersen am Boden, Knie über den Füssen. Runter, bis die Oberschenkel waagrecht sind. Hüfte und Knie gleichzeitig strecken, bis du wieder stehst. Nach dem Satz nach vorne zum Ständer gehen und die Stange ablegen.',
+    ['Unten wird es locker oder die Stange beschleunigt nach unten: Spannung halten, kontrolliert umkehren.', 'Oberkörper kippt beim Hochkommen nach vorne: Hüfte und Knie gleich schnell strecken.', 'Rücken rundet: Brust hoch, Schulterblätter zusammen.', 'Fersen heben ab oder Knie fallen nach innen: Gewicht über dem ganzen Fuss, Knie über den Füssen.'],
+    ['nscalp','ace']],
   frontsq: [
     'Langhantel vorne auf den Schultern, im Umsetzgriff oder mit gekreuzten Armen. Aus dem Ständer heben und zurücktreten. Füsse schulterbreit oder leicht breiter, Fussspitzen leicht nach aussen. Brust hoch, Bauch fest.',
     'Hüfte nach hinten und unten, die Knie gehen kontrolliert nach vorne, Rücken flach, Oberkörper leicht vorgeneigt. Runter, bis die Oberschenkel waagrecht oder fast waagrecht sind, früher stoppen, wenn die Fersen abheben oder der Rücken rund wird. Über die ganzen Füsse nach oben drücken, Hüfte und Oberkörper steigen gemeinsam.',
