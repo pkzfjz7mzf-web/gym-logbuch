@@ -892,7 +892,8 @@ const APP_VERSION = '1.7';
 const CHANGELOG = [
   {v:'1.7', date:null, items:[
     'Ein Zeitmodell für Coach und Startseite: Sätze, Pausen, Seitenwechsel, Übungswechsel, Aufwärmen, Mobility und Krafttests zählen mit. Wählst du 60 Minuten, plant der Coach 60 Minuten.',
-    'Passt eine Einheit heute nicht ins Zeitbudget, zum Beispiel wegen Krafttests, lässt die App Ergänzungen am Ende weg. Mit «Aufnehmen» holst du sie zurück.']},
+    'Passt eine Einheit heute nicht ins Zeitbudget, zum Beispiel wegen Krafttests, lässt die App Ergänzungen am Ende weg. Mit «Aufnehmen» holst du sie zurück.',
+    'Dauert dein Plan länger als dein Zeitbudget, passt ihn «Plan an … min anpassen» mit deinem gespeicherten Profil an, ohne Fragen.']},
   {v:'1.6', date:'2026-11-23', items:[
     'Der alte Plan «Ganzkörper A/B» ist weg. Ohne Plan startet die Startseite mit dem Coach. Deine bisherigen Einheiten A und B bleiben im Verlauf und in den Auswertungen.',
     'Heimroutine ohne Hamstring Slides, weil es für die Technik keine Quelle gibt. Es bleiben einbeinige Glute Bridge und Nordics.']},
@@ -1815,6 +1816,7 @@ function viewHome(){
   } else {
     h+=lifeBanner()+agendaPrompt();
     if(st.plan && st.profile && !Object.keys(st.profile.mobility||{}).length && !st.scrHide) h+='<div class="callout info">'+I.info+'<div><b>Plan verbessern:</b> Vier kurze Beweglichkeitstests zeigen, welche Übungen und welche Mobility zu dir passen. Rund 3 Minuten.<div class="row-links"><button class="link" data-a="scr-open">Jetzt testen</button><button class="link" data-a="scr-hide">Später</button></div></div></div>';
+    { const ob=planOverBudget(); if(ob) h+='<div class="callout">'+I.info+'<div><b>Dein Plan dauert bis ca. '+ob+' min, dein Zeitbudget ist '+st.profile.minutes+' min.</b> Bis du ihn anpasst, lässt die App pro Einheit Ergänzungen weg.</div></div><button class="btn sec block" data-a="fit-open">Plan an '+st.profile.minutes+' min anpassen</button>'; }
     if(!st.plan){
       h+='<section class="hero"><div class="hero-top"><div class="plate">+</div><div><h2>Noch kein Plan</h2><div class="hero-sub">Der Coach fragt Ziele, Zeit, Beschwerden und Beweglichkeit ab, rund 5 Minuten</div></div></div>'
         +'<p class="phase-t" style="font-size:14px">Daraus entsteht dein Plan mit Wochentagen, Mobility und Begründung. Deine bisherigen Einheiten bleiben im Verlauf.</p>'
@@ -2331,6 +2333,7 @@ function viewSettings(){
     if(st.plan) h+='<button class="srow" style="width:100%;text-align:left" data-a="plan-open"><div class="tx"><b>Aktiver Plan: '+esc(planTitle(st.plan))+'</b><small>Ansehen, mit Begründung</small></div><span class="chev">'+I.chev+'</span></button>';
     else h+='<div class="srow"><div class="tx"><b>Noch kein Plan</b><small>Erstelle ihn mit dem Coach</small></div></div>';
     h+='<button class="srow" style="width:100%;text-align:left" data-a="ob-start"><div class="tx"><b>Neuen Plan erstellen</b><small>'+(pr?'Profil vom '+fmtDate(pr.done)+(goal?' · Ziel '+esc(goal):'')+' · anpassen und neu planen':'Der Coach fragt Ziel, Zeit, Beschwerden und Beweglichkeit ab, rund 5 Minuten')+'</small></div><span class="chev">'+I.chev+'</span></button>';
+    { const ob=planOverBudget(); if(ob) h+='<button class="srow" style="width:100%;text-align:left" data-a="fit-open"><div class="tx"><b>Plan an '+pr.minutes+' min anpassen</b><small>Plan dauert bis ca. '+ob+' min · ohne Fragen neu rechnen</small></div><span class="chev">'+I.chev+'</span></button>'; }
     if(pr) h+='<button class="srow" style="width:100%;text-align:left" data-a="scr-open"><div class="tx"><b>Plan verbessern: Beweglichkeit testen</b><small>'+(pr.mobDone?'Zuletzt am '+fmtDate(pr.mobDone)+' · ':(Object.keys(pr.mobility||{}).length?'':'Noch nicht getestet · '))+'4 Tests, rund 3 Minuten</small></div><span class="chev">'+I.chev+'</span></button>';
     h+='</div></section>'; }
   const prow=key=>{ const it=planItemAny(key); if(!it) return ''; const cur=resolveEx(it), sw=cur!==it.ex; return '<button class="srow" style="width:100%;text-align:left" data-a="plan-swap" data-k="'+key+'"><div class="tx"><b>'+esc(EX[cur].name)+'</b><small>'+esc(GROUPS[it.group].label)+(sw?' · statt '+esc(EX[it.ex].name):'')+'</small></div><span class="chev">'+I.chev+'</span></button>'; };
@@ -2394,6 +2397,7 @@ function renderSheet(){
   else if(t==='backlog') h=sheetBacklog();
   else if(t==='move') h=sheetMove();
   else if(t==='screen') h=sheetScreen();
+  else if(t==='fit') h=sheetFit();
   else if(t==='swap') h=sheetSwap();
   else if(t==='news') h=sheetNews();
   else if(t==='steps') h=sheetSteps();
@@ -2877,6 +2881,30 @@ function agendaChain(x){
    Danach wird der Plan mit dem neuen Profil neu berechnet und die Änderungen angezeigt.
    Quellen der Tests: docs/coach/evidenz.md (Moran 2016, Perret 2001, González-de-la-Flor 2025).
    ========================================================= */
+function planRest(){ return Object.assign({main:90, acc:90, ss:90, nordic:120, short:45}, state.settings.rest||{}); }
+function planDayMin(d){ return Math.round(COACH.blocksSec(d.blocks, EX, planRest(), true)/60); }
+function planOverBudget(){
+  const st=state.settings, pl=st.plan, b=+((st.profile||{}).minutes)||0;
+  if(!pl || !st.profile || !b || !Array.isArray(pl.days)) return 0;
+  const mx=Math.max(0, ...pl.days.map(planDayMin));
+  return mx>b ? mx : 0;
+}
+function fitOpen(){ const pr=state.settings.profile; if(!pr) return; state.fit={plan:COACH.buildPlan(obProfile(Object.assign({}, pr)), EX, COACH_CAT)}; openSheet('fit'); }
+function sheetFit(){
+  const F=state.fit, st=state.settings, old=st.plan, b=+((st.profile||{}).minutes)||0; if(!F || !old) return '';
+  const pl=F.plan, diff=screenPlanDiff(old, pl);
+  let h='<h2 id="sh-t">Plan an '+b+' min anpassen</h2><p class="lead">Der Coach rechnet den Plan mit deinem gespeicherten Profil neu. Keine Fragen, deine bisherigen Trainings bleiben.</p>';
+  h+='<div class="prose"><h3>Dauer pro Tag</h3><ul class="ob-why">'+pl.days.map((d,i)=>{ const o=old.days[i]; return '<li><b>'+esc(d.name)+':</b> '+(o?'bisher ca. '+planDayMin(o)+' min, ':'')+'neu ca. '+planDayMin(d)+' min</li>'; }).join('')+'</ul></div>';
+  h+=diff.length ? '<div class="prose"><h3>Was sich ändert</h3><ul class="ob-why">'+diff.map(x=>'<li>'+x+'</li>').join('')+'</ul></div>' : '<div class="callout info">'+I.info+'<div>Die Übungen bleiben gleich, nur Sätze werden angepasst.</div></div>';
+  return h+'<div class="ob-nav"><button class="btn sec" data-a="sheet-close">Abbrechen</button><button class="btn pri" data-a="fit-apply">Plan aktualisieren</button></div>';
+}
+function fitApply(){
+  const F=state.fit, st=state.settings; if(!F || !st.plan) return;
+  const old=st.plan, ag=st.agenda, np=Object.assign({}, F.plan, {week:old.week, name:old.name});
+  if(!planActivate(np)) return;
+  if(ag){ ag.plan=String(st.plan.created||''); st.agenda=ag; }
+  Store.saveSettings(); state.fit=null; closeSheet(); render(); toast('Plan angepasst.');
+}
 function screenOpen(){ const pr=state.settings.profile; if(!pr) return; state.scr={i:0, mob:Object.assign({}, pr.mobility||{}), fresh:{}}; openSheet('screen'); }
 function screenPlanDiff(a, b){
   const out=[];
@@ -2967,7 +2995,7 @@ function moveAction(a, d){
   if(a==='mv-skip'){ const it=agendaItems(); it.splice(it.indexOf(x),1); agendaExtend(state.settings.agenda); done('Ausgelassen. Es wird nichts nachgeholt.'); return; }
 }
 /* Nur für tools/test_app.py (lokaler Testserver): Zugriff auf Zustand und Agenda-Funktionen. */
-if(location.hostname==='127.0.0.1') window.__gl={get state(){ return state; }, planActivate, STD_PLANS, WARMUP, render, renderMain, persist, repF, testEligible, todayStr, addDays, parseYmd, dayDiff, officialDays, agendaExtend, planIds, blocksMuscles, PLANS};
+if(location.hostname==='127.0.0.1') window.__gl={get state(){ return state; }, planActivate, obDefault, STD_PLANS, WARMUP, render, renderMain, persist, repF, testEligible, todayStr, addDays, parseYmd, dayDiff, officialDays, agendaExtend, planIds, blocksMuscles, PLANS};
 /* Proaktiv: liegen gebliebene Einheit auf der Startseite klären. */
 function agendaPrompt(){
   const x=agendaOverdue(); if(!x) return '';
@@ -3417,6 +3445,8 @@ function onClick(ev){
     case 'ob-start': obStart(); break;
     case 'pw-set': planWeekSet(d); break;
     case 'scr-open': screenOpen(); break;
+    case 'fit-open': fitOpen(); break;
+    case 'fit-apply': fitApply(); break;
     case 'scr-hide': state.settings.scrHide=true; Store.saveSettings(); render(); break;
     case 'scr-set': case 'scr-next': case 'scr-back': case 'scr-apply': screenAction(a, d); break;
     case 'mv-open': case 'mv-back': case 'mv-day': case 'mv-force': case 'mv-chain': case 'mv-next': case 'mv-skip': moveAction(a, d); break;
