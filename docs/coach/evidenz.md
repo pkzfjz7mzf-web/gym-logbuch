@@ -294,3 +294,10 @@ Anlass: Aaron fragte, warum Goblet Squat statt Beinpresse, Front Squat oder Back
 | Zweiter Tag in der Woche wenn möglich andere gleichwertige Übung | Abgeleitet, schwach (nur Abstract) | Kassiano 2022 |
 | Danach einfachere Technik, weniger Zeit, Katalog-Reihenfolge | Keine Studienwerte, Abwägung unter Gleichwertigen | – |
 | Gleichwertig beim Tausch: gleiche Bewegung, erfüllt die Zielregel, passt zu Beweglichkeit, Beschwerden, Technik und Gerät. Sonst Hinweis mit Grund und zweite Bestätigung | Abgeleitet aus den Regeln oben | – |
+
+## Normale statt spezieller Übungen, Mobility nicht im Gym (23.12.2026)
+| Regel | Status | Quelle |
+|---|---|---|
+| Spezielle Übungen (`SPECIAL` in engine.js) nur mit Mehrwert: Vorliebe, oder keine normale Übung füllt den Platz gleich gut (Ziel, Technik, Beschwerden). Der Grund steht im Plan | Vorgabe von Aaron, Alltagstauglichkeit, **keine Wissenschaft** | – |
+| Kein Mobility-Block in der Gym-Einheit, nur in der freiwilligen Routine für zuhause | Vorgabe von Aaron. Gestützt: Krafttraining und Dehnen verbessern die Beweglichkeit gleich (ES −0.22, n.s.) | Afonso 2021 |
+| «Nicht mehr vorschlagen» (`settings.avoid`) | Vorliebe | – |

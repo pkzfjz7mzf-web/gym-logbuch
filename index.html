@@ -851,6 +851,19 @@ function entryKey(s, e){
   for(const b of PLANS[s.type].blocks) for(const it of b.items) if(it.group===g) return it.key||null;
   return null;
 }
+/* «Nicht mehr vorschlagen»: settings.avoid. Der Coach plant diese Übungen nicht, und in bestehenden Plänen werden sie ersetzt oder weggelassen. */
+function avoidList(){ return state.settings.avoid||[]; }
+function avoidEx(id){
+  const st=state.settings; st.avoid=[...new Set([...avoidList(), id])];
+  const p=st.profile ? obProfile(st.profile) : {avoid:st.avoid.slice()}, names=[];
+  Object.keys(PLANS).forEach(t=>PLANS[t].blocks.forEach(b=>b.items.forEach(it=>{
+    if(!it.key || resolveEx(it)!==id) return;
+    const c=(COACH_CAT||{})[id], day=[].concat(...PLANS[t].blocks.map(x=>x.items.map(resolveEx)));
+    const alt=c && COACH && COACH.alternative ? COACH.alternative(c.pattern, it.main, p, EX, COACH_CAT, day) : null;
+    if(alt && (alt===it.ex || swapAllowed(it.group, alt))){ setSwap(it.key, alt); if(!names.includes(EX[alt].name)) names.push(EX[alt].name); }
+  })));
+  Store.saveSettings(); return names;
+}
 function setSwap(key, exId){
   const it=planItemAny(key); if(!it) return;
   if(!state.settings.swaps) state.settings.swaps={};
@@ -889,8 +902,12 @@ const state = {
    Release hoch, nicht pro Änderung. Alle Änderungen bis zum Release sammeln sich im obersten CHANGELOG-Eintrag
    (date: null, solange er nicht live ist). In der Testumgebung kommt «Test n» dazu (tools/build-preview.py).
    Die echte App zeigt nach einem Release einmal pro Gerät «Was ist neu». */
-const APP_VERSION = '1.7';
+const APP_VERSION = '1.8';
 const CHANGELOG = [
+  {v:'1.8', date:'2026-12-23', items:[
+    'Normale Gym-Übungen statt spezieller: Pallof Press, Dead Bug, Bird Dog, Holzhacker, Copenhagen Plank, kniendes Landmine Press, kniendes Schulterdrücken, Inchworm und Thomas-Dehnung schlägt der Coach nur noch vor, wenn keine normale Übung gleich gut passt. Der Grund steht dann dabei.',
+    'Mobility ist nicht mehr Teil der Gym-Einheit. Sie steht nur noch in der freiwilligen Routine für zuhause. Die Zeit geht an die Kraftübungen.',
+    'Neu unter «Tauschen»: «Nicht mehr vorschlagen». Die Übung fliegt aus dem Plan und kommt nicht wieder. Rückgängig in den Einstellungen.']},
   {v:'1.7', date:'2026-12-06', items:[
     'Ein Zeitmodell für Coach und Startseite: Sätze, Pausen, Seitenwechsel, Übungswechsel, Aufwärmen, Mobility und Krafttests zählen mit. Wählst du 60 Minuten, plant der Coach 60 Minuten.',
     'Passt eine Einheit heute nicht ins Zeitbudget, zum Beispiel wegen Krafttests, lässt die App Ergänzungen am Ende weg, wenn nötig auch weitere Übungen. Das Budget gilt inklusive Tests. Mit «Aufnehmen» holst du sie zurück.',
@@ -1441,7 +1458,8 @@ function buildSession(type, opts){
   const blocks=[];
   PLANS[type].blocks.forEach(pb=>{
     if(pb.opt && !st[pb.opt]) return;
-    const items = pb.items.map(it=> makeEntry(resolveEx(it), it, ctx));
+    const items = pb.items.filter(it=>!avoidList().includes(resolveEx(it))).map(it=> makeEntry(resolveEx(it), it, ctx));
+    if(!items.length) return;
     blocks.push(Object.assign({ss:!!pb.ss, opt:pb.opt||null, rest:pb.rest, items}, pb.mob ? {mob:true} : {}));
   });
   if(opts.short && !isAux(type)){
@@ -2355,6 +2373,7 @@ function viewSettings(){
   const keysOf=t=>{ const out=[]; PLANS[t].blocks.forEach(b=>b.items.forEach(it=>{ if(it.key && it.key.indexOf('X.')!==0 && !out.includes(it.key)) out.push(it.key); })); return out; };
   planIds().forEach((t,i)=>{ h+='<section class="sec"><h2 class="eyebrow">Übungen in '+esc(typeName(t))+'</h2>'+(i===0?'<p class="phase-t" style="font-size:14px">Tippe auf eine Übung, um sie dauerhaft zu tauschen. Für ein einzelnes Training tauschst du direkt in der Übung.</p>':'')+'<div class="sgroup">'+keysOf(t).filter(k=>{ const it=planItemAny(k); return it && GROUPS[it.group]; }).map(prow).join('')+'</div></section>'; });
 
+  if(avoidList().length) h+='<section class="sec"><h2 class="eyebrow">Nicht mehr vorschlagen</h2><div class="sgroup">'+avoidList().filter(id=>EX[id]).map(id=>'<div class="srow"><div class="tx"><b>'+esc(EX[id].name)+'</b></div><button class="btn sec sm" data-a="avoid-undo" data-v="'+id+'">Wieder erlauben</button></div>').join('')+'</div></section>';
   h+='<section class="sec"><h2 class="eyebrow">Wiedereinstieg</h2><div class="sgroup">';
   h+='<div class="srow"><div class="tx"><b>Wiedereinstieg aktiv</b><small>Beim ersten Mal pro Übung: 2 Sätze und RIR 3–4. Ab dem zweiten Mal normal.</small></div>'+tgl('reentry')+'</div>';
   h+='<div class="srow"><div class="tx"><b>Krafttest und Gewicht finden</b><small>Bei neuen Übungen und nach 4 Wochen Pause: Testsatz oder bis zu 3 Probesätze</small></div>'+tgl('autoFind')+'</div>';
@@ -2493,13 +2512,14 @@ function sheetSwap(){
   const w=state.swap, g=w && GROUPS[w.group]; if(!g) return '';
   const pit=planItemAny(w.key), orig=pit?pit.ex:null, planCur=pit?resolveEx(pit):null;
   const ch=swapChoices(w.group), used=swapUsedElsewhere(w), hidden=[];
-  const keep=id=>{ if(id===w.cur || id===orig || !used.has(id)) return true; hidden.push(id); return false; };
+  const keep=id=>{ if(id!==w.cur && avoidList().includes(id)) return false; if(id===w.cur || id===orig || !used.has(id)) return true; hidden.push(id); return false; };
   const same=ch.same.filter(keep), fams=ch.fams.map(f=>({label:f.label, ex:f.ex.filter(keep)})).filter(f=>f.ex.length);
   const uq=id=>swapUnequal(w, pit, orig, id);
   if(w.ack){ const why=uq(w.sel);
     return '<h2 id="sh-t">'+esc(EX[w.sel].name)+' ist nicht gleichwertig</h2><p class="lead">Statt '+esc(EX[w.cur].name)+'. Das verändert, was die Einheit bewirkt:</p><ul class="ob-why">'+why.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>'
       +'<button class="btn pri block" data-a="sw-go">Trotzdem tauschen</button><button class="link" style="align-self:center" data-a="sw-back">Zurück zur Auswahl</button>'; }
   const all=[...same, ...[].concat(...fams.map(f=>f.ex))], eq=all.filter(id=>id===w.cur || !uq(id).length), neq=all.filter(id=>id!==w.cur && uq(id).length);
+  const spec=id=>COACH && COACH.SPECIAL && COACH.SPECIAL.includes(id) ? 1 : 0; eq.sort((a,b)=>spec(a)-spec(b)); neq.sort((a,b)=>spec(a)-spec(b));
   const opt=id=>{
     const def=EX[id], last=perfHistory(id, Infinity, null)[0];
     const tg=[]; if(id===orig) tg.push('<span class="chip">Original</span>'); if(id===w.cur) tg.push('<span class="chip acc">'+(w.mode==='settings'?'Im Plan':'Aktuell')+'</span>');
@@ -2516,7 +2536,7 @@ function sheetSwap(){
     if(w.doneN) h+='<p class="muted" style="margin:0;font-size:14px">'+(w.doneN===1?'Dein erledigter Satz bleibt':'Deine '+w.doneN+' erledigten Sätze bleiben')+' bei '+esc(EX[w.cur].name)+'. Die restlichen Sätze machst du mit der neuen Übung.</p>';
   }
   const can = w.sel!==w.cur || (w.mode==='session' && w.scope==='always' && !!w.key && planCur!==w.sel);
-  h+='<button class="btn pri block" data-a="sw-go"'+(can?'':' disabled')+'>'+(w.mode==='settings'?'Im Plan speichern':'Tauschen')+'</button><button class="link" style="align-self:center" data-a="sheet-close">Abbrechen</button>';
+  h+='<button class="btn pri block" data-a="sw-go"'+(can?'':' disabled')+'>'+(w.mode==='settings'?'Im Plan speichern':'Tauschen')+'</button><button class="btn sec block" data-a="sw-avoid">'+esc(EX[w.cur].name)+' nicht mehr vorschlagen</button><button class="link" style="align-self:center" data-a="sheet-close">Abbrechen</button>';
   return h;
 }
 
@@ -2604,6 +2624,7 @@ function obStart(){ if(!state.ob || !state.ob.none) state.ob={step:0, p:obDefaul
 function obProfile(p){
   const q=JSON.parse(JSON.stringify(p));
   q.rest=Object.assign({}, state.settings.rest||{});
+  q.avoid=[...new Set([...(q.avoid||[]), ...avoidList()])];
   q.sports=(p.sports||[]).map((k,i)=>({kind:k, hours:i===0?(+p.sportHours||0):0, hard:i===0?(+p.sportHard||0):0, race:p.race||null}));
   if(p.redflag) q.issues=(p.issues||[]).map(x=>Object.assign({}, x, {status:'acute'}));
   q.issues=(q.issues||[]).map(x=>Object.assign({}, x, {status:x.status||'sensitive'}));
@@ -2924,7 +2945,7 @@ function planRest(){ return Object.assign({main:90, acc:90, ss:90, nordic:120, s
 function planDayMin(d){ return Math.round(COACH.blocksSec(d.blocks, EX, planRest(), true)/60); }
 /* Nach einem Update mit neuer Planlogik (1.7: Zeitmodell, Übungsauswahl) fragt die App einmal pro Version, ob der Plan
    neu gerechnet werden soll, und zeigt beide Folgen: neu rechnen (Dauer und Übungen) oder behalten (was pro Einheit wegfällt). */
-const PLAN_LOGIC = '1.7';
+const PLAN_LOGIC = '1.8';
 function planKeepDrops(d, budget){
   const bl=JSON.parse(JSON.stringify(d.blocks)), spec=()=>bl.map(b=>({ss:!!b.ss, mob:!!b.mob, rest:b.rest, items:b.items.filter(x=>!x.out)}));
   const over=()=>COACH.blocksSec(spec(), EX, planRest(), true) > budget*60, out=[];
@@ -2950,7 +2971,7 @@ function maybePlanCheck(){
 function sheetFit(){
   const F=state.fit, st=state.settings, old=st.plan, b=+((st.profile||{}).minutes)||0; if(!F || !old) return '';
   const pl=F.plan, diff=screenPlanDiff(old, pl);
-  let h='<h2 id="sh-t">Dein Plan nach dem Update</h2><p class="lead">Der Coach rechnet die Dauer jetzt genauer und wählt Übungen nach belegten Regeln. Dein Plan wurde mit der alten Logik erstellt. Du entscheidest, wie es weitergeht.</p>';
+  let h='<h2 id="sh-t">Dein Plan nach dem Update</h2><p class="lead">Der Coach nimmt jetzt normale Gym-Übungen statt spezieller, und Mobility ist nicht mehr Teil der Gym-Einheit. Dein Plan wurde mit der alten Logik erstellt. Du entscheidest, wie es weitergeht.</p>';
   h+='<div class="prose"><h3>Neu rechnen</h3><p>Mit deinem gespeicherten Profil, ohne Fragen. Gleichwertige bisherige Übungen bleiben. Deine Trainings im Verlauf bleiben.</p><ul class="ob-why">';
   pl.days.forEach((d,i)=>{ const o=old.days[i]; h+='<li><b>'+esc(d.name)+':</b> ca. '+planDayMin(d)+' min'+(o?' (bisher ca. '+planDayMin(o)+')':'')+'</li>'; });
   h+=diff.map(x=>'<li>'+x+'</li>').join('');
@@ -2965,6 +2986,8 @@ function fitApply(){
   const F=state.fit, st=state.settings; if(!F || !st.plan) return;
   const old=st.plan, ag=st.agenda, np=Object.assign({}, F.plan, {week:old.week, name:old.name});
   if(!planActivate(np)) return;
+  /* Alte Tausche hängen an Plätzen (P1.antirot): keine spezielle oder abgewählte Übung in den neuen Plan mitnehmen. */
+  Object.keys(st.swaps||{}).forEach(k=>{ if((COACH.SPECIAL||[]).includes(st.swaps[k]) || avoidList().includes(st.swaps[k])) delete st.swaps[k]; });
   if(ag){ ag.plan=String(st.plan.created||''); st.agenda=ag; }
   st.planCheck=PLAN_LOGIC; Store.saveSettings(); state.fit=null; closeSheet(); render(); toast('Plan neu gerechnet.');
 }
@@ -3541,6 +3564,16 @@ function onClick(ev){
     }
     case 'plan-swap': { const it=planItemAny(d.k); if(!it) break; const cur=resolveEx(it); state.swap={mode:'settings', key:d.k, group:it.group, cur, sel:cur}; openSheet('swap'); break; }
     case 'sw-sel': state.swap.sel=d.v; state.swap.ack=false; renderSheet(); break;
+    case 'sw-avoid': {
+      const w=state.swap; if(!w) break;
+      const id=w.cur, names=avoidEx(id);
+      if(w.mode==='session'){ const cs=curSession(); if(cs){
+        const e=cs.blocks[w.bi].items[w.ii], pit=planItemAny(w.key), nx=pit ? resolveEx(pit) : id;
+        const inSess=[].concat(...cs.blocks.map(b=>b.items)).some(x=>x!==e && !x.skipped && x.ex===nx);
+        if(nx!==id && !inSess) swapEntry(cs, w.bi, w.ii, nx, 'always'); else { e.skipped=true; e.skipWhy='nicht mehr vorschlagen'; }
+        persist(cs); } }
+      state.sheet=null; render(); toast(EX[id].name+' kommt nicht mehr. '+(names.length ? 'Neu im Plan: '+names.join(', ')+'.' : 'Sie fällt ersatzlos weg.')); break; }
+    case 'avoid-undo': { state.settings.avoid=avoidList().filter(x=>x!==d.v); Store.saveSettings(); render(); toast(EX[d.v].name+' ist wieder erlaubt.'); break; }
     case 'sw-back': state.swap.ack=false; renderSheet(); break;
     case 'sw-scope': state.swap.scope=d.v; renderSheet(); break;
     case 'sw-go': {

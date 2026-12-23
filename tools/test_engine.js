@@ -30,7 +30,7 @@ for(const name in P){
   const over = pl.days.filter(d => d.minutes > (p.minutes||60));
   const keys = its.map(i => i.key);
   const bad = its.filter(i => !EX[i.ex] || !CATALOG[i.ex] || i.sets<(i.mob?1:2) || i.sets>4 || !(i.reps[0]<=i.reps[1]) || !!i.mob !== !!EX[i.ex].mob);
-  const mobOk = pl.days.every(d => d.blocks[0].mob && d.blocks[0].items.length>=2 && d.blocks.filter(b => b.mob).length===1) && pl.routine && pl.routine.blocks[0].items.length>=4;
+  const mobOk = pl.days.every(d => !d.blocks.some(b => b.mob)) && pl.routine && pl.routine.blocks[0].items.length>=4;
   ok(name+': '+pl.days.length+' Tage, '+its.length+' Übungen, '+pl.days.map(d=>d.minutes).join('/')+' min',
      again && !dupes && !over.length && !bad.length && mobOk && new Set(keys).size===keys.length && pl.days.length===Math.max(1,Math.min(6,p.days||2)) && (name==='bw' ? pl.why.some(w => w.topic==='luecke') : pl.days.every(d => d.blocks.length>=4)),   // bw: Katalog hat noch zu wenig Körpergewichtsübungen (P6)
      JSON.stringify({again, dupes, over:over.map(d=>d.name+' '+d.minutes), bad:bad.map(i=>i.ex)}));
@@ -39,7 +39,7 @@ for(const name in P){
 // Aaron: nahe am heutigen A/B
 { const ab = ['goblet','rdl','csrow','incline','bss','facepull','deadbug','hipthrust','pullup','landmine','nordic','latlunge','pallof'];
   const pl = E.buildPlan(Object.assign({}, P.aaron, {current:ab}), EX, CATALOG), got = ids(pl);
-  const miss = ab.filter(x => x!=='goblet' && !got.includes(x));
+  const miss = ab.filter(x => x!=='goblet' && !E.SPECIAL.includes(x) && !got.includes(x));
   ok('Aaron mit bisherigem Plan: Übungen bleiben (Wechsel bringt nichts)', miss.length===0, 'fehlen: '+miss.join(', '));
   const sq = items(pl).find(i => i.pattern==='squat' && i.main);
   ok('Aaron läuft: Kniebeuge-Hauptübung schwer belastbar statt Goblet ('+(sq&&sq.ex)+')', sq && ['backsq','frontsq','legpress'].includes(sq.ex));
@@ -78,19 +78,27 @@ for(const name in P){
   ok('30 Minuten: Grundübungen bleiben, Hinweis auf Zeit', sh.days.every(d => d.blocks.some(b => b.items.some(i => i.main))) && sh.why.some(w => w.topic==='zeit')); }
 
 // Mobility
-{ const pl = E.buildPlan(P.aaron, EX, CATALOG), m = pl.days.map(d => d.blocks[0].items.map(i => CATALOG[i.ex].pattern));
-  ok('Aaron: Mobility deckt Brustwirbelsäule und Hüftbeuger ab (Rundrücken, Hohlkreuz, sitzend)', m.every(x => x.includes('mob_tspine') && x.includes('mob_hipflex')), JSON.stringify(m));
+{ const pl = E.buildPlan(P.aaron, EX, CATALOG);
   ok('Aaron: Routine für freie Tage mit Brustwirbelsäule, Hüftbeuger, Schulter', ['mob_tspine','mob_hipflex','mob_shoulder'].every(k => pl.routine.blocks[0].items.some(i => CATALOG[i.ex].pattern===k)) && pl.routine.minutes>=5 && pl.routine.minutes<=14, pl.routine.minutes+' min');
   ok('Haltung: Rundrücken bekommt Kräftigung mit Quelle, Hohlkreuz keine Sonderregel', pl.why.some(w => /González-Gálvez/.test(w.text) && /Rundrücken/.test(w.text)) && pl.why.some(w => w.topic==='haltung' && /Hohlkreuz/.test(w.text)));
   const tight = E.buildPlan({days:4, minutes:60, years:3, mobility:{squat:0, overhead:2, toes:0, hipflex:2}}, EX, CATALOG);
-  const leg = tight.days.find(d => /Unterkörper/.test(d.name)).blocks[0].items.map(i => CATALOG[i.ex].pattern), up = tight.days.find(d => /Oberkörper/.test(d.name)).blocks[0].items.map(i => CATALOG[i.ex].pattern);
-  ok('Hocke und Zehen «geht nicht»: Beintag mit Sprunggelenk, Hüfte, hinterer Kette', ['mob_ankle','mob_hip','mob_chain'].every(k => leg.includes(k)), leg.join(','));
-  ok('Oberkörpertag: Mobility für Brustwirbelsäule oder Schulter', up.some(k => k==='mob_tspine' || k==='mob_shoulder'), up.join(','));
+  const rt = tight.routine.blocks[0].items.map(i => CATALOG[i.ex].pattern);
+  ok('Hocke und Zehen «geht nicht»: Routine mit Sprunggelenk, Hüfte, hinterer Kette', ['mob_ankle','mob_hip','mob_chain'].every(k => rt.includes(k)), rt.join(','));
   const head = E.buildPlan({days:2, posture:['head']}, EX, CATALOG);
   ok('Kopf nach vorne: Nackenübung in der Routine', head.routine.blocks[0].items.some(i => i.ex==='neckflex'));
   const knee = E.buildPlan({days:2, issues:[{region:'knee', status:'sensitive', triggers:['kneel','deepknee']}]}, EX, CATALOG);
-  const kn = [].concat(...knee.days.map(d => d.blocks[0].items), knee.routine.blocks[0].items).filter(i => CATALOG[i.ex].triggers.some(t => ['kneel','deepknee'].includes(t)));
+  const kn = [].concat(knee.routine.blocks[0].items).filter(i => CATALOG[i.ex].triggers.some(t => ['kneel','deepknee'].includes(t)));
   ok('Knie empfindlich beim Knien: keine knienden Mobility-Übungen', kn.length===0, kn.map(i=>i.ex).join(',')); }
+
+// Spezielle Übungen nur mit Mehrwert (Aaron, 23.12.2026)
+{ const sp = pl => ids(pl).concat(pl.routine ? pl.routine.blocks[0].items.map(i => i.ex) : []).filter(x => E.SPECIAL.includes(x));
+  const cur = E.SPECIAL.concat(['rdl','nordic','latlunge']);
+  for(const n of ['aaron','muscle4','strength','runner','six','short']){ const x = sp(E.buildPlan(Object.assign({}, P[n], {current:cur}), EX, CATALOG)); ok(n+': keine speziellen Übungen, auch wenn sie im alten Plan waren', !x.length, x.join(',')); }
+  const l = E.buildPlan(Object.assign({}, P.aaron, {like:['pallof']}), EX, CATALOG); ok('Vorliebe Pallof Press bleibt möglich', ids(l).includes('pallof'));
+  const all = Object.keys(P).map(n => E.buildPlan(P[n], EX, CATALOG)), un = [].concat(...all.map(pl => items(pl).filter(i => E.SPECIAL.includes(i.ex) && !/keine normale Übung/.test(i.reason||'')).map(i => i.ex)));
+  ok('Spezielle Übung steht nie ohne Grund im Plan', !un.length, un.join(','));
+  const av = E.buildPlan(Object.assign({}, P.aaron, {avoid:['sideplank','plank']}), EX, CATALOG); ok('Nicht mehr vorschlagen: Übung kommt nicht', !ids(av).some(x => ['sideplank','plank'].includes(x)));
+  const hold = items(E.buildPlan(P.aaron, EX, CATALOG)).filter(i => EX[i.ex].hold); ok('Halteübungen mit Sekunden aus dem Katalog', hold.every(i => i.reps[0]>=15), hold.map(i => i.ex+' '+i.reps).join(',')); }
 
 // Standardplan
 { const st = E.standardPlan(PLANS, WARMUP);

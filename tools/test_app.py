@@ -53,14 +53,14 @@ with sync_playwright() as p:
     pg.click('#sheet [data-a="fit-keep"]'); pg.wait_for_timeout(200)
     r = pg.evaluate("""()=>{ const G=window.__gl, st=G.state.settings; G.render(); const again=!!document.querySelector('#sheet [data-a="fit-keep"]');
       const kept=st.plan.days[0].name; return {again, check:st.planCheck, kept}; }""")
-    ok('Nach Update: Frage mit beiden Folgen, «Behalten» behält Plan, kommt nicht wieder '+str(r), 'neu rechnen' in sh.lower() and 'behalten' in sh.lower() and 'weg fallen' in sh.lower() and not r['again'] and r['check']=='1.7')
+    ok('Nach Update: Frage mit beiden Folgen, «Behalten» behält Plan, kommt nicht wieder '+str(r), 'neu rechnen' in sh.lower() and 'behalten' in sh.lower() and 'weg fallen' in sh.lower() and not r['again'] and r['check']=='1.8')
     pg.evaluate("()=>{ const G=window.__gl, st=G.state.settings; delete st.planCheck; G.render(); }"); pg.wait_for_timeout(200)
     sh=pg.inner_text('#sheet') if pg.is_visible('#sheet [data-a="fit-apply"]') else ''
     pg.click('#sheet [data-a="fit-apply"]'); pg.wait_for_timeout(200)
     import re as _re; neu=[int(x) for x in _re.findall(r'ca\. (\d+) min \(bisher', sh)]
     r = pg.evaluate("""()=>{ const G=window.__gl, st=G.state.settings; const c=st.planCheck;
       G.planActivate(window.COACH_ENGINE.standardPlan(G.STD_PLANS, G.WARMUP)); delete st.profile; G.render(); return {c}; }""")
-    ok('Nach Update: «Neu rechnen» ohne Fragen, alle Tage <=30 min '+str(neu)+str(r), neu and max(neu)<=30 and r['c']=='1.7')
+    ok('Nach Update: «Neu rechnen» ohne Fragen, alle Tage <=30 min '+str(neu)+str(r), neu and max(neu)<=30 and r['c']=='1.8')
     pg.click('[data-a="start"][data-t="A"]')
     ok('Check zeigt Hinweis zum Arbeitsgewicht', 'krafttest' in pg.inner_text('#sheet').lower())
     pg.click('text=Ohne Check starten'); pg.click('text=Alles erledigt')
@@ -195,7 +195,7 @@ with sync_playwright() as p:
     ok('Coach-Plan aktiv: Startseite zeigt Oberkörper 1 und Mobility-Routine', pg.is_visible('[data-a="start"][data-t="P1"]') and pg.is_visible('[data-a="start"][data-t="M"]') and 'oberkörper 1' in pg.inner_text('#main').lower())
     pg.click('[data-a="start"][data-t="P1"]'); pg.wait_for_timeout(150); pg.click('text=Ohne Check starten'); pg.wait_for_timeout(300)
     tx=pg.inner_text('#main').lower()
-    ok('Einheit aus dem Coach-Plan: Mobility-Block und Übungen', 'mobility' in pg.inner_text('#sheet').lower()+tx or 'wand-engel' in tx or 'open books' in tx or 'bws' in tx)
+    ok('Einheit aus dem Coach-Plan: ohne Mobility im Gym', pg.evaluate("()=>{ const s=Object.values(window.__gl.state.sessions).find(x=>x.status==='active'); return s.blocks.length>=3 && !s.blocks.some(b=>b.mob); }"))
     pid=pg.evaluate("()=>{const d=JSON.parse(localStorage.getItem('gymlog.pwa.v1')); const s=Object.values(d.sessions).find(x=>x.status==='active'); return s && s.type}")
     ok('Einheit hat die Tages-ID P1', pid=='P1')
     pg.evaluate("()=>{}"); pg.click('[data-a="sess-menu"]') if pg.query_selector('[data-a="sess-menu"]') else None
@@ -277,6 +277,14 @@ with sync_playwright() as p:
     ok('Tausch: Liste trennt gleichwertig und nicht gleichwertig', 'gleichwertig · nur vorliebe' in sh.lower() and 'nicht gleichwertig · mit begründung' in sh.lower())
     ok('Tausch: Back Squat statt Beinpresse gleichwertig, ohne Rückfrage', r1)
     ok('Tausch: Split Squat nicht gleichwertig, Hinweis mit Grund, dann getauscht', 'nicht gleichwertig' in warn.lower() and 'andere bewegung' in warn.lower() and r2)
+    # Nicht mehr vorschlagen (1.8)
+    pg.evaluate("()=>{ window.__gl.state.settings.swaps={}; window.__gl.render(); }")
+    pg.locator('[data-a="plan-swap"]', has_text='Pallof').first.click(); pg.wait_for_timeout(200)
+    pg.click('#sheet [data-a="sw-avoid"]'); pg.wait_for_timeout(250)
+    r=pg.evaluate("()=>{ const st=window.__gl.state.settings; return {av:st.avoid, sw:st.swaps, still:[...document.querySelectorAll('[data-a=plan-swap]')].some(b=>b.querySelector('b').innerText.includes('Pallof')), undo:!!document.querySelector('[data-a=avoid-undo]')}; }")
+    ok('Nicht mehr vorschlagen: Pallof raus, normale Übung rein '+str(r['sw']), r['av']==['pallof'] and not r['still'] and r['undo'] and 'sideplank' in r['sw'].values())
+    pg.click('[data-a="avoid-undo"]'); pg.wait_for_timeout(150)
+    ok('Nicht mehr vorschlagen: rückgängig', pg.evaluate("()=>window.__gl.state.settings.avoid.length===0"))
     pg.evaluate("()=>{ const G=window.__gl, st=G.state.settings; delete st.profile; st.swaps={}; G.render(); }")
     print('\n'.join(res)); print('Fehler:', errs or 'keine')
     b.close()

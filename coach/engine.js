@@ -44,6 +44,10 @@ const LABEL = {squat:'Kniebeuge', hinge:'Hüftbeuge', single:'Einbeinig', hpush:
    Rumänisches Kreuzheben. Abgeleitet: Übungen mit Kurzhanteln oder einer Hantel vor der Brust sind durch das Halten begrenzt. */
 const HEAVY = ['backsq','frontsq','legpress','rdl','bss'];
 const LEGMAIN = ['squat','hinge','single'];
+/* Spezielle Übungen (Aaron, 23.12.2026): im Gym unüblich oder vor Leuten unangenehm. Alltagstauglichkeit, keine Wissenschaft.
+   Der Coach nimmt sie nur mit Mehrwert: wenn du sie als Vorliebe hast oder keine normale Übung den Platz gleich gut füllt. */
+const SPECIAL = ['pallof','chop','deadbug','birddog','copenhagen','landmine','kneelpress','thomasstr','inchworm'];
+const plain = (id, p) => !SPECIAL.includes(id) || (p.like||[]).includes(id) ? 1 : 0;
 /* Zusätzliches Material neben dem Gerätetyp. gym hat alles. */
 const NEEDS = {pullup:['bar'], chinup:['bar'], kneeraise:['bar'], invrow:['bar'], dips:['gym'], incline:['bench'], dbbench:['bench'], csrow:['bench'], bbbench:['bench'],
   skull:['bench'], inclinecurl:['bench'], dbfly:['bench'], dbpullover:['bench'], hipthrust:['bench'], seatedpress:['bench'], slhipthrust:['bench'], bss:['bench'], stepup:['bench'],
@@ -73,7 +77,7 @@ function pickMob(pattern, p, EX, CAT, gear, used, preferHold, week){
     const k = CAT[id], ex = EX[id];
     if(!ex || k.pattern!==pattern || used[id] || (p.avoid||[]).includes(id) || !available(id, ex, gear)) continue;
     if(k.triggers.some(t => trig.includes(t))) continue;
-    c.push({id, k:[(p.like||[]).includes(id)?1:0, (p.current||[]).includes(id)?1:0, ex.hold ? (preferHold?1:0) : (preferHold?0:1), k.level>1?0:1, week && week[id]?0:1, -setSec(id, (ex.reps||[8,10]), EX), -Object.keys(CAT).indexOf(id)]});
+    c.push({id, k:[plain(id,p), (p.like||[]).includes(id)?1:0, (p.current||[]).includes(id)?1:0, ex.hold ? (preferHold?1:0) : (preferHold?0:1), k.level>1?0:1, week && week[id]?0:1, -setSec(id, (ex.reps||[8,10]), EX), -Object.keys(CAT).indexOf(id)]});
   }
   /* Ohne Punkte: Vorliebe, bisheriger Plan, Halten oder Bewegen nach Bedarf, einfache Technik, Abwechslung in der Woche, weniger Zeit, Katalog-Reihenfolge */
   c.sort((a,b) => { for(let i=0;i<a.k.length;i++) if(a.k[i]!==b.k[i]) return b.k[i]-a.k[i]; return 0; });
@@ -152,7 +156,7 @@ function unequal(id, slot, p, EX, CAT, gear){
 }
 /* Auswahl ohne Punkte, als feste Reihenfolge:
    1. erfüllt, was der Platz fürs Ziel verlangt  2. passt zum Technikstand  3. ohne Vorsicht wegen Beschwerden
-   4. deine Vorliebe  5. schon in deinem Plan (Wechsel bringt nichts: ACSM 2026, Kassiano 2022)
+   dann: normale Übung vor spezieller (SPECIAL)  4. deine Vorliebe  5. schon in deinem Plan (Wechsel bringt nichts: ACSM 2026, Kassiano 2022)
    6. diese Woche noch nicht dran (etwas Abwechslung kann regional helfen, Kassiano 2022)  7. einfachere Technik
    8. braucht weniger Zeit (Zeitbudget)  9. Reihenfolge im Katalog. 7–9 sind Abwägungen unter Gleichwertigen, keine Studienwerte. */
 function pick(slot, p, EX, CAT, ctx, dayUsed){
@@ -164,25 +168,36 @@ function pick(slot, p, EX, CAT, ctx, dayUsed){
     if(c.level - ctx.level >= 2) continue;
     const sc = screen(id, c, p);
     if(sc.out){ rejected.push({id, why:sc.out, need:req.every(r => meets(id, ex, r))}); continue; }
-    const k = [req.filter(r => meets(id, ex, r)).length, techFits(c, p, ctx.level)?1:0, sc.caution?0:1, (p.like||[]).includes(id)?1:0,
-      (p.current||[]).includes(id)?1:0, ctx.usedWeek[id]?0:1, -c.level, -setSec(id, null, EX), -order.indexOf(id)];
+    const k = [req.filter(r => meets(id, ex, r)).length, techFits(c, p, ctx.level)?1:0, sc.caution?0:1, plain(id,p), (p.like||[]).includes(id)?1:0,
+      (p.current||[]).includes(id)?1:0, ctx.usedWeek[id]?0:1, -c.level, -setSec(id, ex.hold ? ex.reps : null, EX), -order.indexOf(id)];
     cands.push({id, caution:sc.caution||null, k});
   }
   cands.sort((a,b) => { for(let i=0;i<a.k.length;i++) if(a.k[i]!==b.k[i]) return b.k[i]-a.k[i]; return 0; });
   const best = cands[0]||null;
   if(best){
-    const same = cands.slice(1).filter(x => x.k.slice(0,3).join()===best.k.slice(0,3).join()).map(x => x.id);
+    const same = cands.slice(1).filter(x => x.k.slice(0,4).join()===best.k.slice(0,4).join()).map(x => x.id);
     const r = [];
     req.forEach(q => { if(meets(best.id, EX[best.id], q)) r.push(q==='heavy' ? 'lässt sich schwer belasten, wichtig für dein Ziel' : 'Langhantel, Kraft wächst in der trainierten Übung'); });
-    r.push(best.k[3] ? 'deine Vorliebe' : best.k[4] ? 'schon in deinem Plan' : same.length ? 'gleichwertig mit '+same.slice(0,3).map(x => EX[x].name).join(', ')+', tauschen geht ohne Nachteil' : 'keine gleichwertige Alternative');
+    if(!best.k[3]) r.push('speziell, aber hier passt keine normale Übung gleich gut');
+    r.push(best.k[4] ? 'deine Vorliebe' : best.k[5] ? 'schon in deinem Plan' : same.length ? 'gleichwertig mit '+same.slice(0,3).map(x => EX[x].name).join(', ')+', tauschen geht ohne Nachteil' : 'keine gleichwertige Alternative');
     best.reason = r.join(' · ');
     best.same = same;
   }
   return {best, alts:cands.slice(1,3).map(x=>x.id), rejected};
 }
 
-function repsFor(slot, id, p){
+/* Ersatz für eine Übung, die du nicht mehr willst: gleiche Bewegung, nie eine andere spezielle Übung, sonst null. */
+function alternative(pattern, main, p, EX, CAT, usedIds){
+  p = Object.assign({}, p, {avoid:(p.avoid||[]).concat(SPECIAL.filter(id => !plain(id, p)))});
+  const used = {}; (usedIds||[]).forEach(id => { used[id] = true; });
+  if(/^mob_/.test(pattern)) return pickMob(pattern, p, EX, CAT, gearOf(p), used, true);
+  const r = pick({pattern, main:!!main}, p, EX, CAT, {level:levelOf(p), gear:gearOf(p), usedWeek:{}}, used);
+  return r.best ? r.best.id : null;
+}
+
+function repsFor(slot, id, p, EX){
   if(REPS[id]) return REPS[id].slice();
+  if(EX[id].hold && EX[id].reps) return EX[id].reps.slice();      // Halteübungen: Sekunden
   const pat = slot.pattern;
   if(slot.main) return p.goal==='strength' ? [4,6] : (pat==='glute'||pat==='vpull'||p.goal==='muscle') ? [6,10] : [6,8];
   if(pat==='rear') return [12,15];
@@ -298,7 +313,7 @@ function buildPlan(profile, EX, CAT){
       used[r.best.id] = ctx.usedWeek[r.best.id] = true;
       let sets = baseSets(slot); if(LEG.includes(slot.pattern) && enduranceFirst) sets = Math.max(2, sets-1);
       const n = d.items.filter(x => x.pattern===slot.pattern).length;
-      const it = {key:d.id+'.'+slot.pattern+(n?n+1:''), group:GROUP[slot.pattern]||slot.pattern, pattern:slot.pattern, ex:r.best.id, sets, reps:repsFor(slot, r.best.id, p), main:slot.main, prio:slot.prio, alts:r.alts, reason:r.best.reason};
+      const it = {key:d.id+'.'+slot.pattern+(n?n+1:''), group:GROUP[slot.pattern]||slot.pattern, pattern:slot.pattern, ex:r.best.id, sets, reps:repsFor(slot, r.best.id, p, EX), main:slot.main, prio:slot.prio, alts:r.alts, reason:r.best.reason};
       if(primary(it, EX).some(m => (p.focus||[]).includes(m))){ it.sets = Math.min(4, it.sets+1); it.prio = Math.min(it.prio, 2); }
       if(r.best.caution){ it.caution = r.best.caution; why.push({topic:'vorsicht', text:EX[it.ex].name+': '+r.best.caution+'.'}); }
       const first = slot.main ? r.rejected.find(x => x.need && !r.best.k[0]) : null;
@@ -310,17 +325,9 @@ function buildPlan(profile, EX, CAT){
   missing.forEach(m => why.push({topic:'luecke', text:m.day+': für «'+LABEL[m.pattern]+'» gibt es mit deinem Material und deinen Angaben keine passende Übung.'}));
 
   // 4) Blöcke, Zeitbudget: erst paaren, dann streichen, dann Sätze kürzen
-  const allowSS = p.supersets!==false, mn = mobNeeds(p), mobWeek = {}; let trimmed = false, paired = false;
+  const allowSS = p.supersets!==false, mn = mobNeeds(p); let trimmed = false, paired = false;
   days.forEach(d => {
     d.blocks = d.items.map(it => ({rest:it.ex==='nordic' ? 'nordic' : it.main ? 'main' : 'acc', items:[it]}));
-    { // Mobility-Block: Bedarf plus Bezug zum Tagesinhalt
-      const legs = d.items.some(x => LEG.includes(x.pattern)), upper = d.items.some(x => ['hpush','vpush','hpull','vpull'].includes(x.pattern));
-      const rel = k => (legs && ['mob_hipflex','mob_hip','mob_ankle','mob_chain'].includes(k) ? 2 : 0) + (upper && ['mob_tspine','mob_shoulder'].includes(k) ? 2 : 0);
-      const sc = MOB.map(k => ({k, s:mn.n[k] + rel(k)})).filter(x => x.s>0 && (x.k!=='mob_neck' || mn.n.mob_neck>0)).sort((a,b) => b.s-a.s);
-      const cap = minutes<=30 ? 2 : minutes<=45 ? 3 : 4, count = Math.max(2, Math.min(cap, sc.filter(x => x.s>=2).length));
-      const mb = mobBlock(d.id, sc.map(x => x.k), mn.n, count, k => mn.n[k]>=2 ? 2 : 1, p, EX, CAT, gear, false, mobWeek);
-      if(mb) d.blocks.unshift(mb);
-    }
     const over = () => daySec(d, EX) > minutes*60;
     if(allowSS){
       for(let i=0; i<d.blocks.length-1 && over(); i++){
@@ -371,7 +378,7 @@ function buildPlan(profile, EX, CAT){
           if(d.blocks.some(b => b.items.some(it => it.pattern===pat))) continue;
           const slot = {pattern:pat, main:false, prio:3}, r = pick(slot, p, EX, CAT, ctx, used);
           if(!r.best || CAT[r.best.id].level > ctx.level || r.best.caution || !(EX[r.best.id].m||{})[l.m] || EX[r.best.id].m[l.m] < 1) continue;
-          const it = {key:d.id+'.'+pat+'x', group:GROUP[pat]||pat, pattern:pat, ex:r.best.id, sets:2, reps:repsFor(slot, r.best.id, p), main:false, prio:3, alts:r.alts, reason:r.best.reason};
+          const it = {key:d.id+'.'+pat+'x', group:GROUP[pat]||pat, pattern:pat, ex:r.best.id, sets:2, reps:repsFor(slot, r.best.id, p, EX), main:false, prio:3, alts:r.alts, reason:r.best.reason};
           d.blocks.push({rest:'acc', items:[it]});
           if(daySec(d,EX) <= minutes*60){ ctx.usedWeek[r.best.id] = true; added = true; break; }
           d.blocks.pop();
@@ -400,8 +407,8 @@ function buildPlan(profile, EX, CAT){
   // 8) Mobility: Begründung und Routine für freie Tage
   const top = MOB.filter(k => mn.n[k]>=2).sort((a,b) => mn.n[b]-mn.n[a]);
   if(top.length){ const reasons = [...new Set([].concat(...top.map(k => mn.why[k])))];
-    why.push({topic:'mobility', text:'Mobility-Block mit Schwerpunkt '+top.slice(0,3).map(k => MOB_LABEL[k]).join(', ')+(reasons.length?' ('+reasons.join(', ')+')':'')+'. Kräftigen und Mobilisieren verbessern Beweglichkeit und Kraft in diesen Positionen. Haltung verändert sich dadurch nur langsam und mässig.'}); }
-  else why.push({topic:'mobility', text:'Mobility-Block passend zum Tagesinhalt als Vorbereitung.'});
+    why.push({topic:'mobility', text:'Mobility steht in der Routine für zuhause, nicht in der Gym-Einheit: Krafttraining verbessert die Beweglichkeit im Schnitt gleich gut wie Dehnen (Afonso 2021). Schwerpunkt der Routine: '+top.slice(0,3).map(k => MOB_LABEL[k]).join(', ')+(reasons.length?' ('+reasons.join(', ')+')':'')+'. Kräftigen und Mobilisieren verbessern Beweglichkeit und Kraft in diesen Positionen. Haltung verändert sich dadurch nur langsam und mässig.'}); }
+  else why.push({topic:'mobility', text:'Mobility ist freiwillig und steht in der Routine für zuhause, nicht in der Gym-Einheit.'});
   const order = MOB.slice().sort((a,b) => mn.n[b]-mn.n[a]).filter(k => k!=='mob_neck' || mn.n.mob_neck>0);
   const rb = mobBlock('M', order, mn.n, Math.max(4, Math.min(6, order.filter(k => mn.n[k]>=1).length)), 2, p, EX, CAT, new Set(), true);   // Routine für zuhause: ohne Geräte
   const routine = rb ? {id:'M', kind:'mobility', name:'Mobility für freie Tage', blocks:[rb]} : null;
@@ -428,6 +435,6 @@ function standardPlan(PLANS, WARMUP){
   return {v:1, source:'standard', name:'Ganzkörper A/B', days, why:[{topic:'split', text:'Dein bisheriger Plan: zwei Ganzkörper-Einheiten im Wechsel.'}]};
 }
 
-const api = {unequal, needs, gearOf, buildPlan, standardPlan, dayMinutes, blocksSec, weeklyVolume, mobNeeds, LABEL, MOB_LABEL, GROUP};
+const api = {SPECIAL, alternative, unequal, needs, gearOf, buildPlan, standardPlan, dayMinutes, blocksSec, weeklyVolume, mobNeeds, LABEL, MOB_LABEL, GROUP};
 if(typeof module !== 'undefined' && module.exports) module.exports = api; else root.COACH_ENGINE = api;
 })(typeof self !== 'undefined' ? self : this);
