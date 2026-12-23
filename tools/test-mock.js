@@ -30,7 +30,7 @@ var supabase = { createClient: function(){
   return { from: from, auth: {
     getSession: async function(){ if(session && off()) return {data:{session:null}, error:netErr()}; return {data:{session:session}, error:null}; },
     signInWithPassword: async function(c){ if(off()) return {data:{}, error:netErr()}; if(c.password!=='pw123') return {data:{}, error:{code:'invalid_credentials', message:'Invalid login credentials'}}; session={user:{id:'u1', email:c.email}}; localStorage.setItem('gymlog.auth', JSON.stringify(session)); return {data:{user:session.user, session:session}, error:null}; },
-    signOut: async function(){ session=null; localStorage.removeItem('gymlog.auth'); return {error:null}; },
+    signOut: async function(o){ window.__signOutScope=(o&&o.scope)||'global'; session=null; localStorage.removeItem('gymlog.auth'); return {error:null}; },
     refreshSession: async function(){ return {data:{session:session}, error:null}; }
   } };
 } };

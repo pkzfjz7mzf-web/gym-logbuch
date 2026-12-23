@@ -150,6 +150,7 @@ with sync_playwright() as p:
     pg.click('[data-a="tab"][data-v="home"]'); pg.wait_for_timeout(200)
     ok('Startseite: Status Gespeichert', 'Gespeichert' in pg.inner_text('#top'))
     pg.click('[data-a="tab"][data-v="settings"]'); pg.click('[data-a="logout"]'); pg.click('[data-a="confirm-ok"]'); pg.wait_for_timeout(400)
+    ok('Abmelden: nur diese Sitzung', pg.evaluate("window.__signOutScope")=='local')
     ok('Abmelden: Login sichtbar, lokale Kopie leer', pg.is_visible('#login-form') and pg.evaluate("localStorage.getItem('gymlog.pwa.v1')") is None)
     # Neu anmelden: Daten kommen aus DB zurück
     pg.fill('#lg-email','aaron@example.ch'); pg.fill('#lg-pw','pw123'); pg.click('#lg-go'); pg.wait_for_timeout(800)

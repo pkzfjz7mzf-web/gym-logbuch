@@ -17,6 +17,7 @@ BudgetBuddy nutzt dasselbe Supabase-Projekt und dieselbe Web-Adresse wie das Gym
 - **Neue Apps** bekommen ein eigenes Präfix.
 - **Browser-Speicher:** Beide Apps laufen unter `pkzfjz7mzf-web.github.io` und teilen ihn sich. `sw.js` löscht beim `activate` nur Caches mit Präfix `gym-logbuch-`. Cache-Namen behalten dieses Präfix.
 - **localStorage:** Schlüssel bleiben bei `gymlog.…`, BudgetBuddy nutzt `budgetbuddy.…`. Nie `localStorage.clear()`.
+- **Abmelden:** immer `signOut({scope:'local'})`. Der Standard `global` beendet alle Sitzungen des Kontos, auch die der anderen App.
 
 ## Ablauf für Änderungen (so von Aaron gewünscht)
 1. Änderung in `index.html` machen.
