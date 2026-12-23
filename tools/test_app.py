@@ -286,6 +286,12 @@ with sync_playwright() as p:
     pg.click('[data-a="avoid-undo"]'); pg.wait_for_timeout(150)
     ok('Nicht mehr vorschlagen: rückgängig', pg.evaluate("()=>window.__gl.state.settings.avoid.length===0"))
     pg.evaluate("()=>{ const G=window.__gl, st=G.state.settings; delete st.profile; st.swaps={}; G.render(); }")
+    # Geteilte Adresse mit BudgetBuddy (1.9): Service Worker räumt nur eigene Caches auf
+    c2=b.new_context(); p2=c2.new_page(); p2.goto('http://127.0.0.1:8765/manifest.webmanifest')
+    p2.evaluate("async()=>{ for(const k of ['budgetbuddy-v1','gym-logbuch-v0']){ const c=await caches.open(k); await c.put('/'+k, new Response('x')); } }")
+    p2.goto('http://127.0.0.1:8765/'); p2.evaluate("()=>navigator.serviceWorker.ready.then(()=>1)"); p2.wait_for_timeout(500)
+    ck=p2.evaluate("()=>caches.keys()"); c2.close()
+    ok('Service Worker: alter eigener Cache weg, fremder bleibt '+str(sorted(ck)), 'budgetbuddy-v1' in ck and 'gym-logbuch-v0' not in ck and 'gym-logbuch-v4' in ck)
     print('\n'.join(res)); print('Fehler:', errs or 'keine')
     b.close()
 srv.shutdown()

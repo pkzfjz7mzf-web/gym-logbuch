@@ -1,5 +1,6 @@
 // Service Worker: macht die App ohne Netz startbar. Daten laufen nicht über diesen Cache.
-const CACHE = 'gym-logbuch-v4';
+const PREFIX = 'gym-logbuch-'; // Andere Apps laufen auf derselben Adresse und haben eigene Caches
+const CACHE = PREFIX + 'v4';
 const SHELL = [
   './', './index.html', './config.js', './vendor/supabase.js', './coach/catalog.js', './coach/engine.js', './coach/explain.js', './manifest.webmanifest',
   './icons/apple-touch-icon-v2.png', './icons/icon-192-v2.png', './icons/icon-512-v2.png',
@@ -16,7 +17,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k.startsWith(PREFIX) && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

@@ -902,8 +902,10 @@ const state = {
    Release hoch, nicht pro Änderung. Alle Änderungen bis zum Release sammeln sich im obersten CHANGELOG-Eintrag
    (date: null, solange er nicht live ist). In der Testumgebung kommt «Test n» dazu (tools/build-preview.py).
    Die echte App zeigt nach einem Release einmal pro Gerät «Was ist neu». */
-const APP_VERSION = '1.8';
+const APP_VERSION = '1.9';
 const CHANGELOG = [
+  {v:'1.9', date:null, items:[
+    'Technisch: Updates vom Gym-Logbuch löschen nur noch den eigenen Offline-Speicher. BudgetBuddy auf derselben Adresse bleibt unberührt.']},
   {v:'1.8', date:'2026-12-23', items:[
     'Normale Gym-Übungen statt spezieller: Pallof Press, Dead Bug, Bird Dog, Holzhacker, Copenhagen Plank, kniendes Landmine Press, kniendes Schulterdrücken, Inchworm und Thomas-Dehnung schlägt der Coach nur noch vor, wenn keine normale Übung gleich gut passt. Der Grund steht dann dabei.',
     'Mobility ist nicht mehr Teil der Gym-Einheit. Sie steht nur noch in der freiwilligen Routine für zuhause. Die Zeit geht an die Kraftübungen.',

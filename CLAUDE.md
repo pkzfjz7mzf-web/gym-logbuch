@@ -10,6 +10,14 @@ Aarons persönliche Trainings-Web-App (Einheit A/B, Progressionsvorschläge, RIR
 - Die Tabelle `exercises` (Kopie des Katalogs für `v_saetze`) wird seit 1.5 nicht mehr nachgeführt. Neue Übungen brauchen kein SQL. Kürzel in den Daten über `EX` in `index.html` übersetzen.
 - **Datenstruktur nur abwärtskompatibel ändern.** Aaron will so wenig manuelles SQL wie möglich.
 
+## Geteiltes Supabase-Projekt (Aaron, 23.12.2026)
+BudgetBuddy nutzt dasselbe Supabase-Projekt und dieselbe Web-Adresse wie das Gym-Logbuch.
+- **Gym-Logbuch:** Tabellen ohne Präfix (`sessions`, `settings`, `exercises`, `heartbeat`), die Views `v_einheiten` und `v_saetze` und die Funktion `keepalive`.
+- **BudgetBuddy:** alles mit Präfix `bb_`. Nie ändern, löschen oder in SQL-Skripten anfassen. Keine Befehle, die das ganze Schema `public` treffen (z.B. `drop schema`, `on all tables in schema public`).
+- **Neue Apps** bekommen ein eigenes Präfix.
+- **Browser-Speicher:** Beide Apps laufen unter `pkzfjz7mzf-web.github.io` und teilen ihn sich. `sw.js` löscht beim `activate` nur Caches mit Präfix `gym-logbuch-`. Cache-Namen behalten dieses Präfix.
+- **localStorage:** Schlüssel bleiben bei `gymlog.…`, BudgetBuddy nutzt `budgetbuddy.…`. Nie `localStorage.clear()`.
+
 ## Ablauf für Änderungen (so von Aaron gewünscht)
 1. Änderung in `index.html` machen.
 2. Testversion bauen und ins Test-Artefakt publizieren:
